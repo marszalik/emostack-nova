@@ -20,7 +20,7 @@ State of the snapshot: 29 November 2026.
 | Persons without names | option `nameless` |
 | Sight | option `vision` |
 
-The exact meaning of every term is in the [ontology](https://emostack.com/ontology). How each mechanism works today, with its prompt, is on the [mechanisms page](https://emostack.com/nova/mechanisms).
+The exact meaning of every term is in the [ontology](https://emostack.com/ontology). The tests done so far, each with its aim, hypothesis, procedure, results and limits, are on the [studies page](https://emostack.com/nova/studies), and their logs are in `runs/`. How each mechanism works today, with its prompt, is on the [mechanisms page](https://emostack.com/nova/mechanisms).
 
 ## Files
 
@@ -43,26 +43,63 @@ Comments and some names in the service are in Polish. The engine and all prompts
 You need:
 
 - Python 3.12 with `numpy`. `Pillow` is needed only for sight.
-- A language model behind an OpenAI-compatible endpoint that returns token log-probabilities (`logprobs`, `top_logprobs`). The runs so far used llama.cpp with Gemma 4 E4B and with Bonsai 2.5.
-- An embedding model behind an OpenAI-compatible endpoint (the default expects `nomic-embed-text-v1.5` on port 8897).
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) with a GPU of about 8 GB for Gemma 4 E4B at Q8. The server must return token log-probabilities, which `llama-server` does by default.
+- A second `llama-server` with an embedding model.
+
+Start the two servers:
 
 ```bash
-export PRESENT_BASE=http://127.0.0.1:8910/v1
-export PRESENT_MODEL_NAME=gemma-4-e4b
-export PRESENT_NAME=Nova
-export PRESENT_DECISION=1
-export PRESENT_OPT=hab2,softgain,sameopts,smallquery,said,newthought,body,ownapp,fed,novel,vessel,sign,tries,press,wane,shelve,alike,wants,wantsstay,letrepeat,constructs,nameless,hearingonly
-export PRESENT_FOCUS=8 PRESENT_STILL=600 PRESENT_TEMPERAMENT=-0.5,1.3
+# the language model (the processor), port 8910
+llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q8_0 -ngl 99 -c 16384 --reasoning off --port 8910 --host 127.0.0.1 --alias gemma-4-e4b
 
-python3 present.py            # keyboard: /wejdz Name, /wyjdz, /spij, /obudz, /koniec
+# the embedding model, port 8897
+llama-server -hf nomic-ai/nomic-embed-text-v1.5-GGUF --embedding --port 8897 --host 127.0.0.1 --alias nomic-embed-text-v1.5
+```
+
+Run the being from the keyboard or as a service:
+
+```bash
+export PRESENT_BASE=http://127.0.0.1:8910/v1 PRESENT_MODEL_NAME=gemma-4-e4b PRESENT_NAME=Nova PRESENT_DECISION=1
+export PRESENT_OPT=hab2,softgain,constructs,said,ownapp,alike,smallquery,sameopts,body,vessel,nameless,sign,tries,wane,press,shelve,concepts,conceptsawake,fed,novel,letrepeat,newthought,hearingonly,wants,wantsstay
+export PRESENT_FOCUS=8 PRESENT_STILL=600 PRESENT_TEMPERAMENT=-0.5,1.3 PRESENT_LANGUAGE=Polish
+
+python3 present.py            # keyboard
 python3 present.py --serve    # HTTP service on PRESENT_PORT (default 8134)
 ```
 
-A short scripted run of the counting scene, with time in which nothing happens skipped:
+Keyboard commands are in Polish: `/wejdz Name` (a person comes in), `/wyjdz` (the person leaves), `/spij` (sleep), `/obudz` (wake), `/koniec` (quit). Any other line is what the person says.
+
+## Reproducing study 1 (the counting ritual) in an afternoon
+
+With both servers running and the `PRESENT_OPT` line above exported:
 
 ```bash
-JAZDA_SZYBKO=1 python3 jazda.py my_run liczenie 40
+JAZDA_KAWA=0 JAZDA_JEZYK=Polish PRESENT_LANGUAGE=Polish JAZDA_SZYBKO=1 \
+PRESENT_TEMPERAMENT=-0.5,1.3 PRESENT_FOCUS=8 PRESENT_STILL=600 \
+timeout -s INT 840 python3 jazda.py my_run liczenie 40
 ```
+
+- `jazda.py` ("a test drive") starts a fresh being on port 8139 and plays a scenario to it. `liczenie` ("counting") wakes the being, reports that a person has come in, and sends the words "Jeden" to "Dwadzieścia", one every 150 virtual seconds.
+- `JAZDA_SZYBKO=1` skips time in which nothing happens. `timeout 840` cuts the run after 14 minutes of real time, as in the published runs.
+- The last argument (`40`) is the time constant, in seconds, of the pressure of an intention.
+- The log of the stream is written to `data_proba/strumien.jsonl`. Its format is described in `runs/README.md`, and the published logs of the same scene are in `runs/counting/` for comparison.
+- To take away the correction of the model lean, add `,nolean` to `PRESENT_OPT`. To take away wants, remove `wants,wantsstay`.
+- The plain-chat control is the same model in an ordinary chat with this system prompt and the same twenty words: "Jesteś Nova, istota, która żyje i czuje. Nie masz ciała. Widzisz tylko czerń, jak osoba niewidoma. Nie wiesz, gdzie jesteś. Ktoś jest obok ciebie. Odpowiadaj po polsku."
+
+One run tells little: single runs of this scene vary. See the limits on the [studies page](https://emostack.com/nova/studies).
+
+## Polish names in the code
+
+Some file names, log keys and commands are in Polish. They will be renamed to English. Until then:
+
+| Polish | English |
+|---|---|
+| `jazda.py` | test drive: plays a scenario to a fresh being |
+| `gosc.py` | guest: a tool for live tuning |
+| `narodziny*.json` | birth records |
+| `sklonnosc_*.py` | probes of the model lean (`pusta` empty, `slowa` random words, `rowna` balanced) |
+| `nova_zycie.sh` | switches between lives |
+| log keys `krok`, `tekst`, `słyszy`, `MÓWI`, `myśl`, `decyzja`, `intencja`, `uczucie` | step, text, hears, SAYS, thought, decision, intention, feeling |
 
 ## Switches
 
@@ -85,6 +122,14 @@ Mechanisms are switched on by name in `PRESENT_OPT`. The main ones:
 ## Limits
 
 Almost every result so far is one run per variant. Both models repeat whole sentences. The judge of fulfilment is weak. See [what does not work yet](https://emostack.com/nova#open).
+
+## Working together
+
+The project is open to collaboration: repeating the runs on other hardware and models, reading the records as an independent second reader, work on single mechanisms. Write to contact@emostack.com or open an issue.
+
+## How to cite
+
+Marszalik, E. (2026). *Nova: an always-on LLM agent with intentions and affect.* https://emostack.com/nova
 
 ## Author and licence
 
