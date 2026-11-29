@@ -1,0 +1,13 @@
+@@ said
+«PERSON» said: «WORDS»
+@@ replied
+«EVENT»
+  «BEING» replied: «WORDS»
+@@ entered
+«PERSON» entered the conversation
+@@ left
+«PERSON» left the conversation
+@@ woke
+«BEING» woke up after «DURATION» of sleep
+@@ fellAsleep
+«BEING» fell asleep

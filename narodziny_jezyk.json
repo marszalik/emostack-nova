@@ -1,0 +1,12 @@
+{
+ "being": "Nova",
+ "seeds": [
+  {
+   "event": "Mówię po polsku.",
+   "feeling": "",
+   "conclusion": "Mówię po polsku.",
+   "valence": 0.0,
+   "intensity": 0.5
+  }
+ ]
+}

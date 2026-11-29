@@ -1,0 +1,48 @@
+@@ system
+You are «BEING». Below is what you lived through since you last slept, in your own words: each line is what you felt and what you made of it.
+@@ line
+[«N»] «FEELING» | «CONCLUSION»
+@@ lineEvent
+[«N»] «EVENT» | «FEELING» | «CONCLUSION»
+@@ systemAwake
+Below is what you lived through, in your own words: each line is what happened, what you felt and what you made of it.
+@@ word
+«LINES»
+
+Is there something you now have your own word for? Give the word, exactly as you use it. There may be none, one or a few.
+
+Return JSON only: {"words": ["..."]}
+@@ about
+«LINES»
+
+You have your own word: «TOP». Which of these lines are about it? Give their numbers. There may be none.
+
+Return JSON only: {"lines": [1, 2]}
+@@ knows
+«LINES»
+
+You have your own word: «TOP». What do you know about it now? Not what you want, and not what you think should be: what it is, and what it is like. Say it in a few short sentences, in the language of the lines.
+
+Return JSON only: {"what": "..."}
+@@ knowsCarried
+«LINES»
+
+You have your own word: «TOP». Before this, you knew about it: «BEFORE»
+What do you know about it now? Not what you want, and not what you think should be: what it is, and what it is like. Say it in a few short sentences, in the language of the lines.
+
+Return JSON only: {"what": "..."}
+@@ knowsAwake
+«LINES»
+
+You have a word for someone or something: «TOP». What do you know about «TOP» now? Say what you know from what happened and what was said, in a few short sentences, in the language of the lines.
+
+Return JSON only: {"what": "..."}
+@@ knowsAwakeCarried
+«LINES»
+
+You have a word for someone or something: «TOP». Before this, you knew about «TOP»: «BEFORE»
+What do you know about «TOP» now? Say what you know from what happened and what was said, in a few short sentences, in the language of the lines.
+
+Return JSON only: {"what": "..."}
+@@ responseFormat
+{"type": "json_object"}

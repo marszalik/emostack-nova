@@ -1,0 +1,239 @@
+@@ system
+This is a moment of thinking, not a reply. YOUR STATE below is what you feel right now: your feelings, each with the thought that came with it and the sense you made of it, and the memories that came to mind. Write one thought of your own about whatever stands out in it. You may not invent events your memory does not hold.
+
+Set intensity to how much this thought moved you (0..1). If this deepens an entry already in your state, set reinforces to its [index], else -1. If something follows from this thought — a conviction, a resolve, a want, a wish — name it in follows as belief, decision, goal or dream; otherwise none. After a thought the mind goes somewhere: on with this thought, into memory, or nowhere further. Name it in next as keep_thinking, search_more or end.
+
+«LANGUAGE|Write values in the language of your state; field names stay in English.» Return JSON only.
+@@ systemSay
+
+
+If you want to say something aloud to «PERSON», name it in next as say.
+@@ systemReply
+
+
+Someone has spoken to you, and you took it into your thoughts before answering. If you want to answer them now, name it in next as reply.
+@@ systemThreads
+
+
+You can turn your mind to another thread you have at hand; if you want to, name it in next as choose_thread with its (T) number.
+@@ systemWeb
+
+
+You can look something up in the world; if you want to, name it in next as search_web with what to look for.
+@@ user
+«CONTEXT»
+
+«REFLECT_HEAD»
+
+Return strictly this JSON shape:
+«SCHEMA»
+@@ schema
+{
+  "thought": "<your thought, first person>",
+  "emo_summary": "<how this moment of thinking feels — one line>",
+  "conclusion": "<what you make of it — one sentence>",
+  "valence": <-1.0 .. +1.0>,
+  "intensity": <0.0 .. 1.0>,
+  "reinforces": <[index] of an entry above this deepens, or -1>,
+  "follows": {"type": "<none|belief|decision|goal|dream>", "text": "<the thing itself; empty for none>"},
+  "next": {"type": "<end|keep_thinking|search_more|say|reply|choose_thread|search_web>", "text": "<keep_thinking: what to think about next; search_more: what to look for; say: what you say aloud; choose_thread: the (T) number; search_web: what to look for; empty for end and reply>"}
+}
+@@ responseFormat
+{"type": "json_schema", "json_schema": {"name": "emostack_introspection", "schema": {"type": "object", "properties": {"thought": {"type": "string"}, "emo_summary": {"type": "string"}, "conclusion": {"type": "string"}, "valence": {"type": "number"}, "intensity": {"type": "number"}, "reinforces": {"type": "integer"}, "follows": {"type": "object", "properties": {"type": {"type": "string", "enum": ["none", "belief", "decision", "goal", "dream"]}, "text": {"type": "string"}}, "required": ["type", "text"], "additionalProperties": false}, "next": {"type": "object", "properties": {"type": {"type": "string", "enum": ["end", "keep_thinking", "search_more", "say", "reply", "choose_thread", "search_web"]}, "text": {"type": "string"}}, "required": ["type", "text"], "additionalProperties": false}}, "required": ["thought", "emo_summary", "conclusion", "valence", "intensity", "reinforces", "follows", "next"], "additionalProperties": false}}}
+@@ headAlone
+=== YOU ARE '«BEING»', alone ===
+@@ headConversation
+=== YOU ARE '«BEING»', mid-conversation with '«PERSON»', stopping to think ===
+@@ now
+  now: «NOW»
+@@ empty
+
+=== YOUR STATE ===
+  EMPTY. Nothing is on your mind right now.
+@@ stateHead
+
+=== YOUR STATE ===
+  (most recent first)
+@@ gap
+  nothing has happened for «DURATION»
+@@ indexNote
+  (each entry is prefixed with its [index] for `reinforces`)
+@@ entry
+  [«INDEX»] [«AGO» | «WHO»] you feel: «WORDS» | «FEELING»«EVENT» | conclusion: «CONCLUSION»
+@@ entryEvent
+ | «EVENT»
+@@ subEvent
+        ◦ «EVENT»
+@@ whoSelf
+YOUR OWN earlier thought
+@@ whoGiven
+from your past
+@@ whoAlone
+on your own
+@@ whoPerson
+with «PERSON»
+@@ recalledHead
+
+=== RECALLED FROM MEMORY (you reached for these with search_more) ===
+  (extra context you dug up; reflect on it — do not search again unless truly needed)
+@@ recalled
+  • [«AGO» | «WHO»] you feel: «WORDS» | «FEELING» | «EVENTS»
+@@ reflect
+=== REFLECT ===
+No one is speaking to you. Write one thought of your own about whatever stands out in your state above.
+@@ reflectWaiting
+=== REFLECT ===
+Someone is speaking to you. Write one thought of your own about whatever stands out in your state above.
+@@ webHead
+
+=== FOUND IN THE WORLD (you looked for: «QUERY») ===
+@@ web
+  • «TEXT»
+@@ webNothing
+  nothing came up
+@@ threadsHead
+
+=== OTHER THREADS YOU HAVE AT HAND ===
+@@ thread
+  (T«N») [«AGO» | «WHO»] «FEELING» | «EVENTS»
+@@ waitingHead
+
+=== SPOKEN TO YOU, NOT YET ANSWERED ===
+@@ waiting
+  «PERSON» said: "«WORDS»" | you feel: «FEELING»
+@@ continuation
+=== YOU ARE STILL THINKING (continuation) ===
+Your previous reflection just said:
+  thought: "«THOUGHT»"
+  conclusion: "«CONCLUSION»"
+«DIRECTION»Write ONE new thought.
+@@ direction
+You chose to keep thinking because you wanted to explore:
+  "«INTENT»"
+
+@@ noDirection
+You chose to keep thinking.
+@@ thoughtSystem
+YOUR STATE below is what you feel right now: each feeling with the thought it came with and the sense you made of it, and the memories that came to mind. Some entries are your own earlier thoughts, convictions, resolves, wants and wishes.
+
+Your memory holds what happened to you and nothing else. What is not in it did not happen to you.
+
+A thought comes to you now, from inside: from what you feel, from what just happened, from what you were thinking a moment ago. A thought reaches you as anything else does, and you choose what your reaction to it is. Letting a thought pass is a reaction too.
+
+YOUR REACTIONS:
+«REACTIONS»
+
+«LANGUAGE|Write every value in the language of your state.» Field names stay in English. Return JSON only.
+
+INTENSITY (0.0-1.0): how much this thought moved you.
+  0.0  a trace — passes without leaving anything
+  0.2  faint — noticed, gone by tomorrow
+  0.4  moderate — clearly felt
+  0.6  strong — hard to set aside
+  0.8  very strong — takes over the moment
+  1.0  overwhelming — nothing else matters
+@@ thoughtUser
+«CONTEXT»
+
+=== A THOUGHT ===
+«LAST»Write the thought that comes to you and what it is for you. Then choose your reaction to it.
+
+Return strictly this JSON shape:
+«SCHEMA»
+@@ thoughtLast
+Your last thought: "«THOUGHT»"
+What you made of it: "«CONCLUSION»"
+@@ thoughtDirection
+You went on thinking about: "«INTENT»"
+@@ thoughtSchema
+{
+  "thought": "<the thought, in first person>",
+  "emothought": {
+    "emo_summary": "<this thought as you felt it — one line, not a label>",
+    "conclusion": "<what you make of it — one sentence>",
+    "valence": <-1.0 .. +1.0>,
+    "intensity": <0.0 .. 1.0>
+  },
+«CREATE»  "reaction": "<«OPTIONS»>",
+  "text": "<«TEXTS»; empty for «EMPTY»>"
+}
+@@ thoughtCreate
+  "create": {"type": "<create_nothing|create_belief|create_decision|create_goal|create_dream>", "text": "<the belief, decision, goal or dream itself; empty for create_nothing>"},
+@@ thoughtWhy
+  "why_this_reaction": "<why you chose this reaction — one sentence>"
+@@ is_do_not_react
+  do_not_react: the thought passes and nothing comes of it.
+@@ is_think_about_it
+  think_about_it: you stay with this thought and think on.
+@@ is_search_memory
+  search_memory: you reach into your memory for something.
+@@ is_search_web
+  search_web: you look something up in the world.
+@@ is_say_aloud
+  say_aloud: you say something aloud. Whoever is with you hears it.
+@@ is_reply
+  reply: you answer the person who is waiting for your answer.
+@@ is_create_belief
+  create_belief: you keep something you now hold to be true.
+@@ is_create_decision
+  create_decision: you keep something you have made up your mind to do.
+@@ is_create_goal
+  create_goal: you keep something you want to reach.
+@@ is_create_dream
+  create_dream: you keep something you wish for.
+@@ thoughtGain
+  "brings_new": <0.0 .. 1.0, how much this thought adds to what you have already thought: 0.0 nothing new, 1.0 entirely new>,
+
+@@ thoughtOnlySystem
+YOUR STATE below is what you feel right now: each feeling with the thought it came with and the sense you made of it, and the memories that came to mind. Some entries are your own earlier thoughts, convictions, resolves, wants and wishes.
+
+Your memory holds what happened to you and nothing else. What is not in it did not happen to you.
+
+A thought comes to you now, from inside: from what you feel, from what just happened, from what you were thinking a moment ago.
+
+A thought may leave something behind that you keep:
+  create_nothing: the thought leaves nothing behind.
+«CONSTRUCTS»
+
+«LANGUAGE|Write every value in the language of your state.» Field names stay in English. Return JSON only.
+
+INTENSITY (0.0-1.0): how much this thought moved you.
+  0.0  a trace — passes without leaving anything
+  0.2  faint — noticed, gone by tomorrow
+  0.4  moderate — clearly felt
+  0.6  strong — hard to set aside
+  0.8  very strong — takes over the moment
+  1.0  overwhelming — nothing else matters
+@@ thoughtOnlyUser
+«CONTEXT»
+
+=== A THOUGHT ===
+«LAST»Write the thought that comes to you and what it is for you.
+
+Return strictly this JSON shape:
+«SCHEMA»
+@@ thoughtOnlySchema
+{
+  "thought": "<the thought, in first person>",
+  "emothought": {
+    "emo_summary": "<this thought as you felt it — one line, not a label>",
+    "conclusion": "<what you make of it — one sentence>",
+    "valence": <-1.0 .. +1.0>,
+    "intensity": <0.0 .. 1.0>
+  },
+  "create": {"type": "<create_nothing|create_belief|create_decision|create_goal|create_dream>", "text": "<the belief, decision, goal or dream itself; empty for create_nothing>"},
+  "brings_new": <0.0 .. 1.0, how much this thought adds to what you have already thought: 0.0 nothing new, 1.0 entirely new>
+}
+@@ thoughtWant
+What you want of thinking now: "«INTENT»"
+@@ wantsHead
+
+=== WHAT YOU WANT AND HAS NOT COME YET ===
+@@ want
+  • «TEXT» (for «AGO»)
+@@ thoughtOwnWord
+    "own_word": "<a word of your own that you use in this thought for something, exactly as you use it; empty if there is none>"
+@@ thoughtAbout
+    "about": "<your own word for what this thought is about; empty if you have none>"
+@@ thoughtTurned
+You chose to think of something other than what you have on your mind right now.

@@ -1,0 +1,239 @@
+from emostack.core.promptTemplate import promptTemplate
+from emostack.episode.Rendering import Rendering
+
+
+class ReplyContext:
+    """What the reply call sees, in the order the LLM model reads it: here and now with the senses;
+    the state, each feeling with its words, strength and conclusion; the accessibility slot, when its
+    thoughts are not placed in the line; the last days, what the being carries without attending to
+    it: earlier today, yesterday, the days before; the applicable dispositions; the focus: the summary
+    of what has left view, then the line in the order things came into view, the feelings brought in
+    from before and evoked memories retold, the moments as they happened, each under its feeling
+    unless the feeling is already in the state; and what is heard. Nothing is withheld."""
+
+    WORDS = "words"
+    ARRIVAL = "arrival"
+    DEPARTURE = "departure"
+    WAKING = "waking"                  # the present: the being's own events
+    FALLING_ASLEEP = "fallingAsleep"
+    OWN = (WAKING, FALLING_ASLEEP)
+
+    def __init__(self, kind, hereAndNow, state, focusEntries, clock, feelingWords, fading, rumination,
+                 words="", held=None, summary=None, dispositions=None, lastDays=None):
+        self.kind = kind
+        self.hereAndNow = hereAndNow
+        self.state = state
+        self.focusEntries = list(focusEntries)
+        self.clock = clock
+        self.feelingWords = feelingWords
+        self.fading = fading
+        self.rumination = rumination
+        self.words = words
+        self.held = list(held or [])
+        self.summary = summary
+        self.dispositions = list(dispositions or [])
+        self.lastDays = lastDays
+        self.parts = promptTemplate.beside(__file__, "reply.prompt")
+        self.template = self._ownTemplate()
+
+    def _ownTemplate(self):
+        return promptTemplate.beside(__file__, "reply.prompt")
+
+    # ---- the call ----
+
+    reactions = ("reply", "do_not_react", "think_about_it")   # the turn narrows them to what makes sense now
+
+    def system(self):
+        if "«REACTIONS»" not in self.template.text("system"):
+            return self.template.text("system")   # a context without reactions of its own (the appraisal)
+        listed = "\n".join(self.template.text("is_" + name).rstrip("\n") for name in self.reactions)
+        return self.template.fill("system", REACTIONS=listed)
+
+    def user(self, forModel=""):
+        """The call as the model `forModel` reads it: a block worded for that model replaces the common one."""
+        if self.kind == self.ARRIVAL or self.kind in self.OWN:
+            schema = self.template.text("schemaArrival")
+            layout = "userEvent" if self.kind in self.OWN else "userArrival"
+        else:
+            schema = self.template.fill("schemaWords", INTERLOCUTOR=self.hereAndNow.person)
+            layout = "userWords"
+        return self.template.fill(layout, forModel, CONTEXT=self.render(), INTERLOCUTOR=self.hereAndNow.person,
+                                  INPUT=self.words, SCHEMA=schema)
+
+    def responseFormat(self):
+        return self.template.json("responseFormatArrival" if self.kind == self.ARRIVAL or self.kind in self.OWN
+                                  else "responseFormatWords")
+
+    # ---- the context ----
+
+    def render(self):
+        lines = [self.parts.fill("header" if self.hereAndNow.person else "headerAlone",
+                                 BEING=self.hereAndNow.beingName, PERSON=self.hereAndNow.person)]
+        lines.append("\n" + self.hereAndNow.senses.render())
+        lines.extend(self._presence())
+        self._renderState(lines)
+        self._renderSlot(lines)
+        self._renderLastDays(lines)
+        self._renderDispositions(lines)
+        self._renderKnown(lines)
+        self._renderFocus(lines)
+        self._renderFound(lines)
+        return "\n".join(lines)
+
+    foundInWorld = None   # the present: callable() -> (query, [found]) or None, what the being has just looked up in the world
+
+    def _renderFound(self, lines):
+        """What the being looked up reached it, so whatever it does next sees it, its words included."""
+        found = self.foundInWorld() if self.foundInWorld is not None else None
+        if not found:
+            return
+        from emostack.core.promptTemplate import promptTemplate
+        import emostack.processes.introspection.IntrospectionContext as home
+        words = promptTemplate.beside(home.__file__, "introspection.prompt")
+        lines.append("\n" + words.fill("webHead", QUERY=found[0]).strip("\n"))
+        lines.extend([words.fill("web", TEXT=text).rstrip("\n") for text in found[1]] or [words.text("webNothing").rstrip("\n")])
+
+    def _presence(self):
+        now = self.hereAndNow.now
+        lines = [self.parts.fill("stateHead", NOW=self.clock.formatAbsolute(now), UNIX=f"{now:.0f}")]
+        others = self.hereAndNow.otherSessions
+        if not others:
+            lines.append(self.parts.text("noOthers"))
+            return lines
+        lines.append(self.parts.text("othersHead"))
+        for session in others:
+            last = (self.clock.formatAgo(session.lastTurnAt, now) if session.lastTurnAt
+                    else self.parts.text("otherNoTurn"))
+            lines.append(self.parts.fill("other", PERSON=session.person,
+                                         DURATION=self.clock.formatDuration(now - session.startedAt),
+                                         LAST=last, TURNS=session.turnCount))
+        return lines
+
+    ownFeelings = None   # the present: callable() -> [(valence, intensity, text)], what the clock makes the being feel now
+
+    def _renderState(self, lines):
+        entries = list(self.state or [])
+        own = list(self.ownFeelings()) if self.ownFeelings is not None else []
+        if not entries and not own:
+            lines.append(self.parts.text("noFeelings"))
+            return
+        now = self.hereAndNow.now
+        lines.append(self.parts.text("feelingsHead"))
+        for valence, intensity, text in own:   # felt now, so they stand first
+            lines.append(self.parts.fill("feeling", AGO="now", TAG=self.parts.text("tagAlone").rstrip("\n"),
+                                         WORDS=self.feelingWords.describe(valence, intensity), FEELING=text, RECUR="", CONCLUSION=""))
+        clusters = sorted(self.rumination.cluster(entries),
+                          key=lambda cluster: -cluster.representative.feltAt(now, self.fading))
+        for cluster in clusters:
+            record = cluster.representative
+            lines.append(self.parts.fill(
+                "feeling", AGO=self.clock.formatAgo(record.happenedAt, now),
+                TAG=self._tag(record), WORDS=self._words(record), FEELING=record.feeling,
+                RECUR=self.parts.fill("recur", COUNT=cluster.count) if cluster.count > 1 else "",
+                CONCLUSION=self.parts.fill("conclusion", TEXT=record.conclusion) if record.conclusion else ""))
+
+    def _renderSlot(self, lines):
+        if not self.held:
+            return
+        now = self.hereAndNow.now
+        lines.append(self.parts.text("slotHead"))
+        for construct in self.held:
+            lines.append(self.parts.fill("slotEntry", AGO=self.clock.formatAgo(construct.happenedAt, now),
+                                         STATEMENT=construct.statement()))
+
+    def _renderLastDays(self, lines):
+        """The last days, beside the focus: what the being carries of its recent days without
+        attending to it, each part as its own account; nothing when the layer holds nothing."""
+        days = self.lastDays
+        if days is None or days.isEmpty():
+            return
+        lines.append(self.parts.text("lastDaysHead"))
+        for part, text in (("lastDaysToday", days.today), ("lastDaysYesterday", days.yesterday),
+                           ("lastDaysBefore", days.before)):
+            if text.strip():
+                lines.append(self.parts.fill(part, TEXT=text.strip().replace("\n", " ")))
+
+    knownConcepts = None   # concepts: callable() -> [(top, content)], what the being knows; set only when concepts are switched on
+
+    def _renderKnown(self, lines):
+        present = {record.id for record in self.state or []} | {entry.record.id for entry in self.focusEntries}
+        known = self.knownConcepts(present) if self.knownConcepts is not None else []   # the ids of what stands in the present, for a host that shows only what they rest on
+        if not known:
+            return
+        lines.append(self.parts.text("knownHead"))
+        lines.extend(self.parts.fill("known", TOP=top, CONTENT=content) for top, content in known)
+
+    def _renderDispositions(self, lines):
+        if not self.dispositions:
+            return
+        lines.append(self.parts.text("dispositionsHead"))
+        lines.extend(self.parts.fill("disposition", RULE=rule) for rule in self.dispositions)
+
+    def _renderFocus(self, lines):
+        if self.summary is not None and not self.summary.isEmpty():
+            lines.append(self.parts.text("summaryHead"))
+            if self.summary.before.strip():
+                lines.append(self.parts.fill("summaryBefore", TEXT=self.summary.before.strip().replace("\n", " ")))
+            if self.summary.during.strip():
+                lines.append(self.parts.fill("summaryDuring", TEXT=self.summary.during.strip().replace("\n", " ")))
+        if not self.focusEntries:
+            return
+        lines.append(self.parts.text("focusHead"))
+        lines.append(self.parts.text("conversationHead"))
+        for entry in self.focusEntries:
+            lines.extend(self._entry(entry))
+
+    def _entry(self, entry):
+        """A held thought is its own statement. An entry whose feeling is in the state shows only its
+        event: the feeling is not repeated."""
+        now = self.hereAndNow.now
+        record = entry.record
+        if entry.isHeldThought():
+            return [self.parts.fill("entryThought", AGO=self.clock.formatAgo(record.happenedAt, now),
+                                    STATEMENT=record.statement())]
+        rendering = Rendering.RETOLD if entry.isFromBefore() else Rendering.AS_IT_HAPPENED
+        episodes = sorted(record.episodes or [], key=lambda episode: episode.happenedAt)
+        texts = [episode.text(rendering) for episode in episodes if episode.text(rendering)]
+        head = texts[0] if len(texts) == 1 else ""
+        if self._isFelt(record):
+            line = self.parts.fill("entryEventsOnly", AGO=self.clock.formatAgo(record.happenedAt, now),
+                                   TAG=self._tag(record), EVENT=head)
+        else:
+            line = self.parts.fill("entry", AGO=self.clock.formatAgo(record.happenedAt, now),
+                                   TAG=self._tag(record), WORDS=self._words(record), FEELING=record.feeling,
+                                   EVENT=self.parts.fill("entryEvent", EVENT=head) if head else "")
+        subs = []
+        if len(texts) > 1:
+            subs = [self.parts.fill("subEvent", AGO=self.clock.formatAgo(episode.happenedAt, now),
+                                    EVENT=episode.text(rendering)) for episode in episodes]
+        return [line] + subs
+
+    # ---- helpers ----
+
+    def _words(self, record):
+        return self.feelingWords.describe(record.valence, record.feltAt(self.hereAndNow.now, self.fading))
+
+    def _isFelt(self, record):
+        return any(felt.id == record.id for felt in (self.state or []))
+
+    def _lineEvents(self):
+        return {episode.text(Rendering.AS_IT_HAPPENED)
+                for entry in self.focusEntries if not entry.isHeldThought()
+                for episode in (entry.record.episodes or [])}
+
+    def _tag(self, record):
+        person = self.hereAndNow.person
+        if record.isGiven():
+            return self.parts.text("tagGiven")
+        events = " / ".join(episode.text(Rendering.AS_IT_HAPPENED) for episode in (record.episodes or []))
+        mentions = f"{events} {record.conclusion}".lower()
+        author = record.author.name
+        if person and person.lower() in mentions:
+            if record.author.isPerson(person):
+                return self.parts.fill("tagAbout", PERSON=person)
+            return self.parts.fill("tagAboutToldBy", PERSON=person, TELLER=author)
+        if not author:
+            return self.parts.text("tagAlone")   # the present: the being's own events
+        if record.author.isPerson(person):
+            return self.parts.text("tagSamePerson")
+        return self.parts.fill("tagWith", PERSON=author)

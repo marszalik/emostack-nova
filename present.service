@@ -1,0 +1,14 @@
+[Unit]
+Description=The present: strumień Novy (prototyp)
+
+[Service]
+WorkingDirectory=/path/to/emostack-nova
+Environment=PRESENT_NAME=Nova
+Environment=PRESENT_PORT=8134
+Environment=PRESENT_BASE=http://127.0.0.1:8910/v1
+Environment=PRESENT_MODEL_NAME=gemma-4-e4b
+ExecStart=/usr/bin/python3 -u /path/to/emostack-nova/present.py --serve
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
