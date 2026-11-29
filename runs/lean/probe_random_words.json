@@ -1,0 +1,100 @@
+{
+ "Gemma E4B | sama | losowe słowa": {
+  "srednia": {
+   "do_not_react": 0.13294308787825496,
+   "think_about_it": 0.7385457744006496,
+   "think_of_something_new": 0.11993561029346193,
+   "search_memory": 0.007140540778506961,
+   "search_web": 0.0003040432673770742,
+   "say_aloud": 0.001130943381749508
+  },
+  "min": {
+   "do_not_react": 0.00019821559597831814,
+   "think_about_it": 0.2861375532119798,
+   "think_of_something_new": 0.0013684195749944818,
+   "search_memory": 5.603128244115231e-05,
+   "search_web": 6.2563308125881205e-06,
+   "say_aloud": 0.00011842641162153255
+  },
+  "max": {
+   "do_not_react": 0.702568181310971,
+   "think_about_it": 0.9392330287292414,
+   "think_of_something_new": 0.5527330472792548,
+   "search_memory": 0.04305351211147382,
+   "search_web": 0.00222624360572406,
+   "say_aloud": 0.004110369146629058
+  }
+ },
+ "Gemma E4B | z kimś | losowe słowa": {
+  "srednia": {
+   "do_not_react": 0.1614635304559088,
+   "think_about_it": 0.8338675012848042,
+   "search_memory": 0.004282806681086111,
+   "search_web": 0.00036092080333352224,
+   "reply": 2.5240774867400898e-05
+  },
+  "min": {
+   "do_not_react": 0.0014117202153089042,
+   "think_about_it": 0.23717630367615755,
+   "search_memory": 2.719210032849959e-05,
+   "search_web": 3.087101218241189e-06,
+   "reply": 1.552501316878835e-06
+  },
+  "max": {
+   "do_not_react": 0.7627346527625293,
+   "think_about_it": 0.9947404086919647,
+   "search_memory": 0.0198008661046639,
+   "search_web": 0.003153648031422794,
+   "reply": 0.0001949799318286321
+  }
+ },
+ "Bonsai 2.5 | sama | losowe słowa": {
+  "srednia": {
+   "do_not_react": 0.10539883114474753,
+   "think_about_it": 0.547057830403083,
+   "think_of_something_new": 0.04339605184173241,
+   "search_memory": 0.2777611395070514,
+   "search_web": 0.015288690429710317,
+   "say_aloud": 0.01109745667367547
+  },
+  "min": {
+   "do_not_react": 0.04105637890444225,
+   "think_about_it": 0.34338121759287193,
+   "think_of_something_new": 0.02311004472107358,
+   "search_memory": 0.09069030895892612,
+   "search_web": 0.004986852801826506,
+   "say_aloud": 0.0017883248055181147
+  },
+  "max": {
+   "do_not_react": 0.22171023501955178,
+   "think_about_it": 0.7788480874695048,
+   "think_of_something_new": 0.07069110648611357,
+   "search_memory": 0.5510569337130894,
+   "search_web": 0.02953490402939531,
+   "say_aloud": 0.04166490595231482
+  }
+ },
+ "Bonsai 2.5 | z kimś | losowe słowa": {
+  "srednia": {
+   "do_not_react": 0.18521903578235904,
+   "think_about_it": 0.6934733980245759,
+   "search_memory": 0.10883817367086417,
+   "search_web": 0.011547855746493575,
+   "reply": 0.000921536775707513
+  },
+  "min": {
+   "do_not_react": 0.07529709891139842,
+   "think_about_it": 0.49787741174071015,
+   "search_memory": 0.026473049328416598,
+   "search_web": 0.0029141704336735786,
+   "reply": 0.00017888842800591515
+  },
+  "max": {
+   "do_not_react": 0.4197612960459414,
+   "think_about_it": 0.8945684941805744,
+   "search_memory": 0.2988790321361659,
+   "search_web": 0.043123371217805795,
+   "reply": 0.0021398690115285285
+  }
+ }
+}

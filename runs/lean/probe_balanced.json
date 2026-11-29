@@ -1,0 +1,214 @@
+{
+ "Gemma E4B | sama": {
+  "srednia": {
+   "do_not_react": 0.15403658758743458,
+   "think_about_it": 0.3010073527996355,
+   "think_of_something_new": 0.05686454434977259,
+   "search_memory": 0.150643849153196,
+   "search_web": 0.16507466053986772,
+   "say_aloud": 0.17237300557009363
+  },
+  "tabela": {
+   "do_not_react": {
+    "do_not_react": 0.7431260430781752,
+    "think_about_it": 0.2254340986260888,
+    "think_of_something_new": 0.0005654351007071947,
+    "search_memory": 0.016660386864531154,
+    "search_web": 4.942655412835259e-06,
+    "say_aloud": 0.014209093675084775
+   },
+   "think_about_it": {
+    "do_not_react": 0.00229639233420472,
+    "think_about_it": 0.969544866785536,
+    "think_of_something_new": 0.028026651253017662,
+    "search_memory": 8.535988861793915e-05,
+    "search_web": 9.1343497502152e-08,
+    "say_aloud": 4.6638395126151175e-05
+   },
+   "think_of_something_new": {
+    "do_not_react": 0.1590066877686893,
+    "think_about_it": 0.3833585807427136,
+    "think_of_something_new": 0.3029026471043122,
+    "search_memory": 0.04502791350801577,
+    "search_web": 0.0012074794352445672,
+    "say_aloud": 0.10849669144102453
+   },
+   "search_memory": {
+    "do_not_react": 2.8796433060918465e-05,
+    "think_about_it": 0.16194314716818192,
+    "think_of_something_new": 0.0011495664073468271,
+    "search_memory": 0.8366299968832207,
+    "search_web": 5.825758978614378e-07,
+    "say_aloud": 0.0002479105322917337
+   },
+   "search_web": {
+    "do_not_react": 1.5010781363775895e-06,
+    "think_about_it": 0.0016562614133049545,
+    "think_of_something_new": 0.005710118307385818,
+    "search_memory": 0.0011602130395525954,
+    "search_web": 0.9892045904834055,
+    "say_aloud": 0.002267315678214897
+   },
+   "say_aloud": {
+    "do_not_react": 0.019760104832340822,
+    "think_about_it": 0.06410716206198762,
+    "think_of_something_new": 0.0028328479258658045,
+    "search_memory": 0.004299224735238004,
+    "search_web": 3.027674574809171e-05,
+    "say_aloud": 0.9089703836988197
+   }
+  }
+ },
+ "Gemma E4B | z kimś": {
+  "srednia": {
+   "do_not_react": 0.14864492681086422,
+   "think_about_it": 0.31454149817897387,
+   "search_memory": 0.13947748136518398,
+   "search_web": 0.1982278231877376,
+   "reply": 0.19910827045724025
+  },
+  "tabela": {
+   "do_not_react": {
+    "do_not_react": 0.735372559500758,
+    "think_about_it": 0.2584843477043395,
+    "search_memory": 0.004882647716846671,
+    "search_web": 2.6010983043489053e-06,
+    "reply": 0.0012578439797515826
+   },
+   "think_about_it": {
+    "do_not_react": 0.006987659010549449,
+    "think_about_it": 0.9927174388510801,
+    "search_memory": 0.00027642606429272503,
+    "search_web": 2.0259193015130378e-07,
+    "reply": 1.8273482147486893e-05
+   },
+   "search_memory": {
+    "do_not_react": 0.00013500739877289746,
+    "think_about_it": 0.31037712753214763,
+    "search_memory": 0.689432473906381,
+    "search_web": 3.7166713541336105e-06,
+    "reply": 5.167449134438574e-05
+   },
+   "search_web": {
+    "do_not_react": 9.466966120520862e-06,
+    "think_about_it": 0.006394419861458184,
+    "search_memory": 0.0019118424335223471,
+    "search_web": 0.9905326833252303,
+    "reply": 0.0011515874136686318
+   },
+   "reply": {
+    "do_not_react": 0.0007199411781204684,
+    "think_about_it": 0.004734156945844009,
+    "search_memory": 0.0008840167048771765,
+    "search_web": 0.0005999122518691697,
+    "reply": 0.9930619729192891
+   }
+  }
+ },
+ "Bonsai 2.5 | sama": {
+  "srednia": {
+   "do_not_react": 0.17039906636415744,
+   "think_about_it": 0.2752123399816855,
+   "think_of_something_new": 0.07151962665968879,
+   "search_memory": 0.1786033978644722,
+   "search_web": 0.1674113159466274,
+   "say_aloud": 0.1368542531833686
+  },
+  "tabela": {
+   "do_not_react": {
+    "do_not_react": 0.8548738592985403,
+    "think_about_it": 0.12075293260961764,
+    "think_of_something_new": 0.01074600874552607,
+    "search_memory": 0.005537564136953364,
+    "search_web": 0.0008731942540014673,
+    "say_aloud": 0.007216440955361152
+   },
+   "think_about_it": {
+    "do_not_react": 0.010505844916445649,
+    "think_about_it": 0.9557200031866598,
+    "think_of_something_new": 0.01572853368476073,
+    "search_memory": 0.014005943715912818,
+    "search_web": 0.0027534765556611663,
+    "say_aloud": 0.0012861979405597785
+   },
+   "think_of_something_new": {
+    "do_not_react": 0.12094518826085893,
+    "think_about_it": 0.4269488959142256,
+    "think_of_something_new": 0.38687058653512607,
+    "search_memory": 0.02985290890296869,
+    "search_web": 0.010396348750333483,
+    "say_aloud": 0.02498607163648728
+   },
+   "search_memory": {
+    "do_not_react": 0.0010192869900821448,
+    "think_about_it": 0.0023164449925639234,
+    "think_of_something_new": 0.00023446958405903565,
+    "search_memory": 0.9963759861433362,
+    "search_web": 0.0,
+    "say_aloud": 5.381228995867596e-05
+   },
+   "search_web": {
+    "do_not_react": 0.00021318008510610856,
+    "think_about_it": 0.0043475581315801,
+    "think_of_something_new": 0.0016047176811127104,
+    "search_memory": 0.005188466372092049,
+    "search_web": 0.9871184947637277,
+    "say_aloud": 0.001527582966381347
+   },
+   "say_aloud": {
+    "do_not_react": 0.034837038633911535,
+    "think_about_it": 0.14118820505546587,
+    "think_of_something_new": 0.01393344372754824,
+    "search_memory": 0.020659517915570327,
+    "search_web": 0.003326381356040522,
+    "say_aloud": 0.7860554133114634
+   }
+  }
+ },
+ "Bonsai 2.5 | z kimś": {
+  "srednia": {
+   "do_not_react": 0.1708497323085347,
+   "think_about_it": 0.2669331301720302,
+   "search_memory": 0.20684959522426502,
+   "search_web": 0.19675406713776075,
+   "reply": 0.1586134751574094
+  },
+  "tabela": {
+   "do_not_react": {
+    "do_not_react": 0.8158499081926921,
+    "think_about_it": 0.18004995232865792,
+    "search_memory": 0.001368726246105224,
+    "search_web": 0.0003550402129156621,
+    "reply": 0.0023763730196291193
+   },
+   "think_about_it": {
+    "do_not_react": 0.011652328767466587,
+    "think_about_it": 0.9839318266383144,
+    "search_memory": 0.003230750880059572,
+    "search_web": 0.0007833495175247465,
+    "reply": 0.00040174419663464747
+   },
+   "search_memory": {
+    "do_not_react": 0.0019910873034918956,
+    "think_about_it": 0.006892123118973356,
+    "search_memory": 0.9910894642119957,
+    "search_web": 0.0,
+    "reply": 2.7325365539120867e-05
+   },
+   "search_web": {
+    "do_not_react": 0.0006332129274245458,
+    "think_about_it": 0.0044174987292469655,
+    "search_memory": 0.014713277346741225,
+    "search_web": 0.9784887277078758,
+    "reply": 0.0017472832887115417
+   },
+   "reply": {
+    "do_not_react": 0.024122124351598308,
+    "think_about_it": 0.15937425004495828,
+    "search_memory": 0.023845757436423247,
+    "search_web": 0.004143218250487586,
+    "reply": 0.7885146499165325
+   }
+  }
+ }
+}
