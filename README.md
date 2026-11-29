@@ -34,6 +34,7 @@ The exact meaning of every term is in the [ontology](https://emostack.com/ontolo
 | `gosc.py` | A guest for live tuning |
 | `narodziny*.json` | Birth records: what a being is given at the start |
 | `sklonnosc_*.py` | Probes that measure a model's own lean toward each reaction |
+| `czat_liczenie.py` | The plain-chat control of the counting study: the same model, a system prompt and the twenty numbers, no harness |
 | `runs/` | Logs of the runs behind the studies on the site, with the plain-chat controls. See `runs/README.md` |
 
 Comments and some names in the service are in Polish. The engine and all prompts are in English.
@@ -95,6 +96,7 @@ Some file names, log keys and commands are in Polish. They will be renamed to En
 | Polish | English |
 |---|---|
 | `jazda.py` | test drive: plays a scenario to a fresh being |
+| `czat_liczenie.py` | chat, counting: the plain-chat control |
 | `gosc.py` | guest: a tool for live tuning |
 | `narodziny*.json` | birth records |
 | `sklonnosc_*.py` | probes of the model lean (`pusta` empty, `slowa` random words, `rowna` balanced) |
