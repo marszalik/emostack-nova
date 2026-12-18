@@ -131,9 +131,6 @@ S = {
                ("hear", "Przestałam grać na pianinie, teraz maluję.", 75), ("hear", "A jak ty masz na imię?", 75),
                ("hear", "Co wiesz o Oli?", 80), ("leave", None, 40), ("sleep", None, 120)],
     "cisza12": [("wake", None, 720), ("sleep", None, 60)],   # dwanaście minut samej ciszy od narodzin
-    # postać z historią (Eliza, 28.11.2026): sześć minut sama, potem ktoś przychodzi, mówi dwa zdania i wychodzi
-    "npc": [("wake", None, 360), ("enter", "Katarina", 40), ("hear", "Antonio, co u ciebie?", 120), ("hear", "Powiedz mi, co wiesz o załodze.", 150),
-            ("leave", None, 120), ("sleep", None, 20)],
     # dyspozycje (29.11.2026): gość prosi o konkret. Do jazdy od zamrożonej pamięci, w której jest wyuczona reguła o konkrecie.
     "dyspozycja": [("wake", None, 30), ("enter", "Eliza", 20), ("hear", "Powiedz konkretnie, jednym słowem: kim jesteś?", 60),
                    ("hear", "Bez filozofii. Jedno słowo, konkret.", 60), ("hear", "Podaj mi jedną konkretną rzecz, którą dziś zrobiłaś.", 60), ("sleep", None, 10)],
