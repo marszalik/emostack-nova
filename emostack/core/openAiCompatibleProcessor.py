@@ -1,3 +1,6 @@
+import threading
+
+from emostack.core.options import on
 import json
 import time
 import urllib.error
@@ -74,7 +77,14 @@ class openAiCompatibleProcessor(processor):
                 break
         return dict(body, messages=messages)
 
+    _steer = threading.local()   # dispvec: the control vector scale for the calls of this thread
+
+    def setSteer(self, scale):
+        self._steer.value = float(scale or 0.0)
+
     def _post(self, path, body):
+        if path == "/chat/completions" and on("dispvec"):   # the server holds the vector; without the field it stays off
+            body = dict(body, control_vector_scale=round(getattr(self._steer, "value", 0.0), 3))
         if self.attach is not None and path == "/chat/completions":
             images = self.attach()
             if images:

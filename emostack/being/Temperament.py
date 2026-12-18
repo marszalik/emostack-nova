@@ -39,6 +39,13 @@ class Temperament:
         valence = max(-0.999, min(0.999, valence))
         return math.tanh(math.atanh(valence) + self.valenceBias)
 
+    def unbentValence(self, valence):
+        """The valence as the appraisal gave it, before this temperament bent it."""
+        if self.valenceBias == 0.0:
+            return valence
+        valence = max(-0.999, min(0.999, valence))
+        return math.tanh(math.atanh(valence) - self.valenceBias)
+
     def bentIntensity(self, intensity):
         intensity = max(0.0, min(1.0, intensity))
         if self.intensityAmplification <= 0.0:

@@ -47,6 +47,7 @@ class IntrospectionContext:
            "search_web": "search_web", "say_aloud": "say", "reply": "reply"}
 
     turnedNow = False   # newthought: set for the one thought that follows the choice to think of something new
+    turnedTo = ""      # threads: what the attention turned to, named for that one thought
     wordField = None   # concepts awake: "own_word" or "about" adds that field to the thought; None = no field
 
     def options(self):
@@ -70,6 +71,8 @@ class IntrospectionContext:
                 last += "\n"
             if self.turnedNow:   # newthought: the being chose to think of something new
                 last = self.template.text("thoughtTurned").rstrip("\n") + "\n\n"
+                if self.turnedTo:   # threads: the harness names what the attention turned to
+                    last = "Your attention has left what it was on and turned to " + self.turnedTo + "\n\n"
             wants = ""
             if self.wants and not self.turnedNow:   # part of the present, like everything else the thought comes from
                 wants = "\n" + self.template.text("wantsHead").rstrip("\n") + "\n" + "\n".join(
@@ -180,7 +183,7 @@ class IntrospectionContext:
         if self.present is not None:
             threads = [] if self.form else self._threadLines()
             if self.turnedNow:   # newthought: attention turns away, so what it was on is not in view for this one thought
-                return "\n".join([self._awayFrom(self.present)] + self._webLines() + self._waiting())
+                return "\n".join([self._awayFrom(self.present)] + (self._recalled() if self.turnedTo else []) + self._webLines() + self._waiting())
             return "\n".join([self.present] + self._recalled() + threads + self._webLines() + self._waiting())
         lines = [words.fill("headConversation", BEING=self.beingName, PERSON=self.person) if self.person
                  else words.fill("headAlone", BEING=self.beingName),

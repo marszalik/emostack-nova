@@ -1,5 +1,7 @@
 import re
 
+from emostack.core.options import on
+
 from emostack.core.ProcessorError import ProcessorError
 from emostack.processes.dispositionLearning.DispositionClassificationContext import DispositionClassificationContext
 from emostack.processes.dispositionLearning.DispositionLearningContext import DispositionLearningContext
@@ -25,7 +27,11 @@ class dispositionLearning:
 
     def learn(self, being, session, carries, strength):
         """Returns the rule the being holds after this conversation, or None."""
-        rule = self._extract(being, session, carries)
+        if on("dispvec"):   # the lesson is not a rule: it is how the meeting began, kept with who it was with
+            kind = self._kind(being, session)
+            rule = f"{self.person} :: {kind}" if kind else None
+        else:
+            rule = self._extract(being, session, carries)
         if not rule:
             return None
         weight = max(-1.0, min(1.0, float(strength)))
@@ -40,10 +46,26 @@ class dispositionLearning:
                 return rule
             self.repository.recount(same, same.count + 1, now)
             return same.rule
-        if contradicted is not None:
+        if contradicted is not None and not on("dispvec"):
             self.repository.weaken(contradicted, abs(weight), now)
         self.repository.add(being.id, rule, weight, now)
         return rule
+
+    person = ""
+    kindSystem = ("You are the brain of {being}. Below is a meeting that has just ended, as she lived it. Name in a few words how this meeting "
+                  "began: what the other did at its start, before anything else came of it. She will know such a beginning when it comes again.\n\n"
+                  "Answer in the language of the meeting. Return JSON only: {{\"kind\": \"<a few words>\"}}")
+
+    def _kind(self, being, session):
+        if not (session or "").strip():
+            return None
+        try:
+            answer = self._json(self.processor.chat(self.kindSystem.format(being=being.name), session, self.extractTemperature,
+                                                    None, purpose="dispositionKind"))
+        except (ProcessorError, ValueError):
+            return None
+        kind = answer.get("kind")
+        return " ".join(kind.split())[:120] if isinstance(kind, str) and kind.strip() else None
 
     def _extract(self, being, session, carries):
         if not (session or "").strip():

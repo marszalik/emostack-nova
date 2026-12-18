@@ -42,7 +42,10 @@ class decision:
     # the lean is a constant of the LLM model, so each model has its own. Measured on the same quiet moments
     # (skrzywienie_modele.py, 28.11.2026): Bonsai 2.5 gives thinking on 0.66 where an even share is 0.25,
     # and in the pair 0.584 and 0.061 where an even share is 0.167. A model not named here keeps the values above.
-    modelLeans = {"bonsai": {"thinkLean": 0.38, "pairLean": {"think_about_it": 0.29, "think_of_something_new": 2.7}}}
+    # Qwen4 35B-A3B on the same quiet moments (research/nova_qwen4_liczenie_2026-12-17/skrzywienie_qwen4.py, 17.12.2026): thinking on 0.736,
+    # and in the pair 0.656 and 0.068.
+    modelLeans = {"bonsai": {"thinkLean": 0.38, "pairLean": {"think_about_it": 0.29, "think_of_something_new": 2.7}},
+                  "qwen4": {"thinkLean": 0.34, "pairLean": {"think_about_it": 0.25, "think_of_something_new": 2.45}}}
     eps = 0.01            # keeps a lean close to zero from blowing a reaction up
     # evenlean (Eliza, 29.11.2026): the LLM model is normalised before the harness uses it. Its spread over all the
     # reactions is measured once on stimuli that carry no pull (random words, no life behind them: sklonnosc_slowa.py)
@@ -105,6 +108,69 @@ class decision:
             "habituation": round(habituation, 3), "damp": {o: round(v, 3) for o, v in (damp or {}).items() if o in options and v < 1},
             "stimuli": [list(s) for s in stimuli], **made.info}, ensure_ascii=False))
         return made
+
+    # ---- threads: the turn of attention asked on its own ----
+
+    turnSystem = ("You are the brain of {being}. Below is what {being} carries right now, written the way it reaches her.\n\n"
+                  "Your task is one thing only: tell where her attention goes next.\n\nANSWERS:\n{answers}")
+    turnAnswers = [("same", "more of the same thing."), ("new", "something new, not what it is on now.")]
+    toSystem = ("You are the brain of {being}. Her attention is leaving what it was on. Your task is one thing only: tell what it turns to.\n\n"
+                "IT CAN TURN TO:\n{kinds}")
+
+    def turns(self, being, small, stimuli):
+        """threads: the share of the model for the attention leaving what it is on. One token, on the small view, both orders of the answers."""
+        user = small.rstrip() + "\n\n" + self._stimuli(stimuli) + "\n\nWhere does her attention go?"
+        prefill, shares = '{"attention": "', []
+        for answers in (self.turnAnswers, self.turnAnswers[::-1]):
+            system = self.turnSystem.format(being=being, answers="".join(f"  {a}: {t}\n" for a, t in answers))
+            try:
+                shares.append(self._spread(system, user, ["same", "new"], prefill, base=prefill)["new"])
+            except ProcessorError:
+                pass
+        return sum(shares) / len(shares) if shares else 0.0
+
+    def turnsTo(self, being, small, kinds):
+        """threads: the spread of the model over the things the attention can turn to. kinds: [(name, text)], the order is shuffled."""
+        kinds = random.sample(list(kinds), len(kinds))
+        system = self.toSystem.format(being=being, kinds="".join(f"  {name}: {text}\n" for name, text in kinds))
+        prefill = '{"to": "'
+        try:
+            return self._spread(system, small.rstrip() + "\n\nWhat does her attention turn to?", [name for name, _ in kinds], prefill, base=prefill)
+        except ProcessorError:
+            return {name: 1.0 / len(kinds) for name, _ in kinds}
+
+    def turned(self, info):
+        self._record("decisionTurn", "", "", json.dumps(info, ensure_ascii=False))
+
+    # choosewant (Eliza, 17.12.2026): when the attention turns to something the being wants, which want it turns to is the
+    # being's own choice. It gets the whole list of what it wants and may also let them all be. Before, the harness drew one.
+    wantSystem = ("You are the brain of {being}. Below is what {being} carries right now, written the way it reaches her.\n\n"
+                  "Your task is one thing only: tell which of the things she wants she turns to now.\n\nSHE WANTS:\n{wants}")
+    wantNone = "none of them now; she lets them be."
+    wantLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+    def turnsToWant(self, being, context, stimuli, wants):
+        """choosewant: the spread of the model over the things the being wants, in their own order, with the share of
+        letting them all be at the end. One token on the whole present, two shuffled orders of the list. None when the model named none."""
+        wants = list(wants)[:len(self.wantLetters) - 1]
+        letters = self.wantLetters[:len(wants) + 1]
+        user = context.rstrip() + "\n\n" + self._stimuli(stimuli) + "\n\nWhich does she turn to?"
+        prefill, runs = '{"turns_to": "', []
+        for _ in range(2):
+            order = random.sample(range(len(wants)), len(wants))
+            listing = "".join(f"  {letters[place]}: {wants[i]}\n" for place, i in enumerate(order)) + f"  {letters[-1]}: {self.wantNone}\n"
+            try:
+                got = self._spread(self.wantSystem.format(being=being, wants=listing), user, list(letters), prefill, base=prefill)
+            except ProcessorError:
+                continue
+            run = [0.0] * (len(wants) + 1)
+            for place, i in enumerate(order):
+                run[i] = got[letters[place]]
+            run[-1] = got[letters[-1]]
+            runs.append(run)
+        if not runs:
+            return None
+        return [sum(run[k] for run in runs) / len(runs) for k in range(len(wants) + 1)]
 
     # ---- what the being wants of what it does ----
 

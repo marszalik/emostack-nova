@@ -1,4 +1,5 @@
 from emostack.core.options import on
+import os
 import threading
 
 from emostack.being.Temperament import Temperament
@@ -135,19 +136,27 @@ class engine:
         mind.lastDays().night()
         return forgotten
 
-    def perceive(self, conversation, words):
+    def perceive(self, conversation, words, body=None):
         """The present: someone says something; the being perceives and feels it, and answers later or not.
         It does not wait for the fold of the last answer: perceiving reads, the fold writes the summary."""
         self._activity(conversation.being)
         return self.assemblyFor(conversation.being).turnFor(conversation).perceive(
-            Utterance(conversation.person, words, self.time.now()))
+            Utterance(conversation.person, words, self.time.now()), body)
 
     def respond(self, conversation, perceptions, decided=False):
         """The present: the being reacts to what it perceived (reply, do_not_react, think_about_it)."""
         self._settle(conversation)
         self._activity(conversation.being)
         turn = self.assemblyFor(conversation.being).turnFor(conversation)
-        outcome = turn.respond(perceptions, decided)
+        steer = max((getattr(p, "steer", 0.0) for p in perceptions), key=abs, default=0.0)   # dispvec
+        if steer:
+            self.processor.setSteer(steer)
+        turn.saidBefore = self._caughtReply if "caughtreply" in os.environ.get("PRESENT_OPT", "").split(",") and self.parameters.get("decisionStep") else None
+        try:
+            outcome = turn.respond(perceptions, decided)
+        finally:
+            if steer:
+                self.processor.setSteer(0.0)
         self._pending(conversation, turn)
         return outcome
 
@@ -200,6 +209,15 @@ class engine:
             self.deciding = decision(self.processor)
         return self.deciding
 
+    def _caughtReply(self, words):
+        """caughtreply (Eliza, 4.12.2026): an answer is words said, as saying aloud is. The same words once more are held back and reach
+        the being as an event; it writes its answer again knowing it."""
+        held = self._intentions()
+        if not held.done(words, "reply"):
+            return ""
+        held.catch("reply", words)
+        return held.caught[-1]["event"]
+
     def _intentions(self):
         """The present: what the being wanted of what it did, kept open across turns and thoughts."""
         if getattr(self, "intentions", None) is None:
@@ -233,9 +251,10 @@ class engine:
             return self._intentions().intend(beingName, small, action, what)
 
     def arrived(self, beingName, came):
-        """The present: something reached the being from outside; the open intentions are set against it."""
+        """The present: something reached the being from outside; the open intentions are set against it.
+        Returns the body's raw signal of this moment when what came goes against a want (against), else None."""
         if self.parameters.get("decisionStep"):
-            self._intentions().arrived(beingName, came)
+            return self._intentions().arrived(beingName, came)
 
     def decide(self, conversation, perceptions):
         """The present: the step of deciding after what was said to the being and appraised. The reactions that
@@ -251,8 +270,15 @@ class engine:
             from emostack.runtime.reflection import reflection
             options = ["do_not_react", "think_about_it", "search_memory"] + \
                 (["search_web"] if reflection.webSearch is not None else []) + ["reply"]
-        made = self._deciding().decide(conversation.being.name, turn.presentForDecision(perceptions), stimuli,
-                                       options, info={"after": "heard"}, debias=False)
+        steer = max((getattr(p, "steer", 0.0) for p in perceptions), key=abs, default=0.0)   # dispvec
+        if steer:
+            self.processor.setSteer(steer)
+        try:
+            made = self._deciding().decide(conversation.being.name, turn.presentForDecision(perceptions), stimuli,
+                                           options, info={"after": "heard", "steer": steer}, debias=False)
+        finally:
+            if steer:
+                self.processor.setSteer(0.0)
         self.firstAct = made.reaction if made.reaction in ("search_memory", "search_web") else None
         if returning:
             self._intentions().came()

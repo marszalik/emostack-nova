@@ -34,7 +34,7 @@ class config:
             "recallByFeeling": True,
             "fadeFloor": 0.3,
             "fadeTauDays": 3.0,
-            "fadeNegativeSlowdown": 1.5,
+            "fadeNegativeSlowdown": 2.0 / 3.0,   # below 1: a negative feeling fades 1.5 times faster than a positive one
             "stateMassBudget": 5.0,
             "episodesPerFeeling": 5,
             "focusSize": 4,

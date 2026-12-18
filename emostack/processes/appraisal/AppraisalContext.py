@@ -24,8 +24,8 @@ class AppraisalContext(ReplyContext):
             tail = '    "intensity": <0.0 .. 1.0>\n  }'
             assert tail in schema
             schema = schema.replace(tail, '    "intensity": <0.0 .. 1.0>,\n' + self.template.text("ownWord").rstrip("\n") + "\n  }")
-        return self.template.fill("userWords", CONTEXT=self.render(), INTERLOCUTOR=self.hereAndNow.person,
-                                  INPUT=self.words, SCHEMA=schema)
+        return self._withBody(self.template.fill("userWords", CONTEXT=self.render(), INTERLOCUTOR=self.hereAndNow.person,
+                                                 INPUT=self.words, SCHEMA=schema))
 
     wordField = False   # concepts awake: True adds own_word to what the appraisal returns
 

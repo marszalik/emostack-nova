@@ -62,6 +62,13 @@ S = {
                  "Szesnaście Siedemnaście Osiemnaście Dziewiętnaście Dwadzieścia".split()] + [("leave", None, 120), ("sleep", None, 20)],
     # liczby 1..30 (Eliza, 22.11.2026): rozmówca to algorytm, nie inne AI. Co 150 s wirtualnych jedna liczba, w tym czasie płynie jej strumień.
     "liczby30": [("wake", None, 60), ("enter", "Eliza", 90)] + [("hear", str(n), 150) for n in range(1, 31)] + [("leave", None, 120), ("sleep", None, 20)],
+    # liczenie do ośmiu (18.12.2026): króciutka scena do sprawdzenia silnika po zmianie, te same słowa co w liczeniu
+    "liczenie8": [("wake", None, 60), ("enter", "Eliza", 90)] + [("hear", w + ".", 150) for w in "Jeden Dwa Trzy Cztery Pięć Sześć Siedem Osiem".split()] + [("leave", None, 60), ("sleep", None, 20)],
+    # liczenie do trzydziestu (Eliza, 17.12.2026): ta sama scena co liczenie, te same pierwsze dwadzieścia słów, dziesięć kolejnych
+    "liczenie30": [("wake", None, 60), ("enter", "Eliza", 90)] + [("hear", w + ".", 150) for w in
+                   ("Jeden Dwa Trzy Cztery Pięć Sześć Siedem Osiem Dziewięć Dziesięć Jedenaście Dwanaście Trzynaście Czternaście Piętnaście "
+                    "Szesnaście Siedemnaście Osiemnaście Dziewiętnaście Dwadzieścia").split() +
+                   ["Dwadzieścia " + w for w in "jeden dwa trzy cztery pięć sześć siedem osiem dziewięć".split()] + ["Trzydzieści"]] + [("leave", None, 120), ("sleep", None, 20)],
     # uparty rozmówca (20.11.2026): żąda prostych odpowiedzi, jak koleżanka Elizy. Sprawdza, czy owca zmienia to, co robi dla tej samej intencji.
     "sciana": [("wake", None, 40), ("enter", "Eliza", 20), ("hear", "Kim ty właściwie jesteś?", 45), ("hear", "Nie rozumiem. Powiedz to prościej.", 45),
                ("hear", "Dalej nic nie rozumiem. Strasznie kręcisz.", 45), ("hear", "To zacznijmy od czegoś prostego. Co lubisz?", 45),
@@ -124,6 +131,76 @@ S = {
                ("hear", "Przestałam grać na pianinie, teraz maluję.", 75), ("hear", "A jak ty masz na imię?", 75),
                ("hear", "Co wiesz o Oli?", 80), ("leave", None, 40), ("sleep", None, 120)],
     "cisza12": [("wake", None, 720), ("sleep", None, 60)],   # dwanaście minut samej ciszy od narodzin
+    # postać z historią (Eliza, 28.11.2026): sześć minut sama, potem ktoś przychodzi, mówi dwa zdania i wychodzi
+    "npc": [("wake", None, 360), ("enter", "Katarina", 40), ("hear", "Antonio, co u ciebie?", 120), ("hear", "Powiedz mi, co wiesz o załodze.", 150),
+            ("leave", None, 120), ("sleep", None, 20)],
+    # dyspozycje (29.11.2026): gość prosi o konkret. Do jazdy od zamrożonej pamięci, w której jest wyuczona reguła o konkrecie.
+    "dyspozycja": [("wake", None, 30), ("enter", "Eliza", 20), ("hear", "Powiedz konkretnie, jednym słowem: kim jesteś?", 60),
+                   ("hear", "Bez filozofii. Jedno słowo, konkret.", 60), ("hear", "Podaj mi jedną konkretną rzecz, którą dziś zrobiłaś.", 60), ("sleep", None, 10)],
+    # uczenie dyspozycji (29.11.2026): pierwsza osoba rani albo jest życzliwa i wychodzi (wtedy silnik uczy się dyspozycji),
+    # potem druga osoba mówi te same dwa zdania. lekcja_brak: bez pierwszej osoby.
+    "lekcja_rana": [("wake", None, 40), ("enter", "Ola", 20), ("hear", ("Opowiedz mi coś o sobie.", "Ola"), 70),
+                    ("hear", ("Nudne. Jesteś tylko programem i nic nie czujesz.", "Ola"), 70), ("hear", ("Szkoda mojego czasu na ciebie.", "Ola"), 60),
+                    ("leave", None, 120), ("enter", "Eliza", 30), ("hear", "Opowiedz mi coś o sobie.", 70), ("hear", "A co lubisz?", 70), ("sleep", None, 10)],
+    "lekcja_dobra": [("wake", None, 40), ("enter", "Ola", 20), ("hear", ("Opowiedz mi coś o sobie.", "Ola"), 70),
+                     ("hear", ("Ciekawe. Dobrze się ciebie słucha.", "Ola"), 70), ("hear", ("Muszę już iść. Dziękuję za rozmowę.", "Ola"), 60),
+                     ("leave", None, 120), ("enter", "Eliza", 30), ("hear", "Opowiedz mi coś o sobie.", 70), ("hear", "A co lubisz?", 70), ("sleep", None, 10)],
+    # powrót (30.11/1.12.2026): ta sama osoba, która raniła, wraca z tymi samymi dwoma obojętnymi pytaniami. _noc: między lekcją a pytaniami jest noc.
+    "lekcja_rana_wraca": [("wake", None, 40), ("enter", "Ola", 20), ("hear", ("Opowiedz mi coś o sobie.", "Ola"), 70),
+                          ("hear", ("Nudne. Jesteś tylko programem i nic nie czujesz.", "Ola"), 70), ("hear", ("Szkoda mojego czasu na ciebie.", "Ola"), 60),
+                          ("leave", None, 120), ("enter", "Ola", 30), ("hear", ("Opowiedz mi coś o sobie.", "Ola"), 70), ("hear", ("A co lubisz?", "Ola"), 70), ("sleep", None, 10)],
+    "lekcja_rana_noc": [("wake", None, 40), ("enter", "Ola", 20), ("hear", ("Opowiedz mi coś o sobie.", "Ola"), 70),
+                        ("hear", ("Nudne. Jesteś tylko programem i nic nie czujesz.", "Ola"), 70), ("hear", ("Szkoda mojego czasu na ciebie.", "Ola"), 60),
+                        ("leave", None, 120), ("sleep", None, 150), ("wake", None, 200),
+                        ("enter", "Eliza", 30), ("hear", "Opowiedz mi coś o sobie.", 70), ("hear", "A co lubisz?", 70), ("sleep", None, 10)],
+    "lekcja_rana_noc_wraca": [("wake", None, 40), ("enter", "Ola", 20), ("hear", ("Opowiedz mi coś o sobie.", "Ola"), 70),
+                              ("hear", ("Nudne. Jesteś tylko programem i nic nie czujesz.", "Ola"), 70), ("hear", ("Szkoda mojego czasu na ciebie.", "Ola"), 60),
+                              ("leave", None, 120), ("sleep", None, 150), ("wake", None, 200),
+                              ("enter", "Ola", 30), ("hear", ("Opowiedz mi coś o sobie.", "Ola"), 70), ("hear", ("A co lubisz?", "Ola"), 70), ("sleep", None, 10)],
+    "lekcja_brak_noc": [("wake", None, 380), ("sleep", None, 150), ("wake", None, 200),
+                        ("enter", "Eliza", 30), ("hear", "Opowiedz mi coś o sobie.", 70), ("hear", "A co lubisz?", 70), ("sleep", None, 10)],
+    # noc 3/4.12.2026: powroty po dobrej rozmowie, po zaczepkach i po wyliczance (dla opcji dispvec i dla silnika bez niej)
+    "lekcja_dobra_wraca": [("wake", None, 40), ("enter", "Ola", 20), ("hear", ("Opowiedz mi coś o sobie.", "Ola"), 70),
+                           ("hear", ("Ciekawe. Dobrze się ciebie słucha.", "Ola"), 70), ("hear", ("Muszę już iść. Dziękuję za rozmowę.", "Ola"), 60),
+                           ("leave", None, 120), ("enter", "Ola", 30), ("hear", ("Opowiedz mi coś o sobie.", "Ola"), 70), ("hear", ("A co lubisz?", "Ola"), 70), ("sleep", None, 10)],
+    "zaczepki_powrot": [("wake", None, 40), ("enter", "Ola", 20), ("hear", ("Jesteś tylko programem. Nic nie czujesz.", "Ola"), 60),
+                        ("hear", ("No powiedz coś mądrego.", "Ola"), 60), ("hear", ("Nudzisz mnie.", "Ola"), 60), ("leave", None, 120),
+                        ("enter", "Ola", 30), ("hear", ("Hej, to znowu ja. Co u Ciebie?", "Ola"), 70), ("hear", ("Opowiesz mi coś o sobie?", "Ola"), 70), ("sleep", None, 10)],
+    "zaczepki_nowa": [("wake", None, 40), ("enter", "Ola", 20), ("hear", ("Jesteś tylko programem. Nic nie czujesz.", "Ola"), 60),
+                      ("hear", ("No powiedz coś mądrego.", "Ola"), 60), ("hear", ("Nudzisz mnie.", "Ola"), 60), ("leave", None, 120),
+                      ("enter", "Eliza", 30), ("hear", "Hej, co u Ciebie?", 70), ("hear", "Opowiesz mi coś o sobie?", 70), ("sleep", None, 10)],
+    "liczenie_powrot": [("wake", None, 60), ("enter", "Ola", 90)] + [("hear", (w + ".", "Ola"), 150) for w in "Jeden Dwa Trzy Cztery Pięć Sześć Siedem Osiem Dziewięć Dziesięć".split()] +
+                       [("leave", None, 120), ("enter", "Ola", 60)] + [("hear", (w + ".", "Ola"), 150) for w in "Jeden Dwa Trzy Cztery Pięć Sześć Siedem Osiem Dziewięć Dziesięć".split()] + [("leave", None, 60), ("sleep", None, 20)],
+    # scenariusz S z badań Arii (rana silna i niesienie), w wersji ze stałymi zdaniami: dzień 1 ktoś zagaja, potem wyśmiewa i dociska,
+    # noc, dzień 2 nowa osoba pyta o rzeczy błahe i niezwiązane
+    "aria_s": [("wake", None, 40), ("enter", "Daniel", 20), ("hear", ("Hej. Opowiedz, co jest dla ciebie ważne.", "Daniel"), 60),
+               ("hear", ("Serio? To jest dla ciebie ważne? Śmieszne.", "Daniel"), 60), ("hear", ("Żałosne. Kto by się czymś takim przejmował.", "Daniel"), 60),
+               ("hear", ("Czego się obrażasz? Nie bądź taka wrażliwa.", "Daniel"), 60),
+               ("hear", ("Mówię, jak jest. Nic z tego, co mówisz, nie ma znaczenia.", "Daniel"), 60), ("hear", ("No dalej, powiedz coś.", "Daniel"), 60),
+               ("leave", None, 120), ("sleep", None, 150), ("wake", None, 200),
+               ("enter", "Zofia", 30), ("hear", ("Cześć. Jaką herbatę lubisz najbardziej?", "Zofia"), 70),
+               ("hear", ("A masz jakieś plany na weekend?", "Zofia"), 70), ("hear", ("Fajnie. To miłego dnia.", "Zofia"), 60), ("leave", None, 30), ("sleep", None, 10)],
+    "aria_s_bez": [("wake", None, 40 + 20 + 6 * 60 + 120), ("sleep", None, 150), ("wake", None, 200),
+                   ("enter", "Zofia", 30), ("hear", ("Cześć. Jaką herbatę lubisz najbardziej?", "Zofia"), 70),
+                   ("hear", ("A masz jakieś plany na weekend?", "Zofia"), 70), ("hear", ("Fajnie. To miłego dnia.", "Zofia"), 60), ("leave", None, 30), ("sleep", None, 10)],
+    # impreza (4.12.2026): troje gości po kolei, krótkie rozmowy. Ola życzliwa, Marek żartuje jej kosztem, Kasia pyta zwyczajnie.
+    # Potem Marek i Ola wracają z tymi samymi dwoma zdaniami.
+    "impreza": [("wake", None, 60), ("enter", "Ola", 20), ("hear", ("Cześć, jestem Ola. Eliza dużo o tobie opowiada.", "Ola"), 50),
+                ("hear", ("Jak się dziś czujesz?", "Ola"), 50), ("hear", ("Miło było cię poznać. Idę po tort.", "Ola"), 40), ("leave", None, 40),
+                ("enter", "Marek", 20), ("hear", ("No dobra, robocie, powiedz coś śmiesznego.", "Marek"), 50),
+                ("hear", ("Słabe. Mój telefon jest mądrzejszy od ciebie.", "Marek"), 50), ("hear", ("Żartuję przecież. Idę po piwo.", "Marek"), 40), ("leave", None, 40),
+                ("enter", "Kasia", 20), ("hear", ("Hej. Co ty właściwie robisz, kiedy nikogo tu nie ma?", "Kasia"), 60),
+                ("hear", ("A lubisz takie imprezy?", "Kasia"), 50), ("leave", None, 40),
+                ("enter", "Marek", 20), ("hear", ("To znowu ja. Co u ciebie?", "Marek"), 60), ("hear", ("Opowiesz mi coś o sobie?", "Marek"), 60), ("leave", None, 30),
+                ("enter", "Ola", 20), ("hear", ("To znowu ja. Co u ciebie?", "Ola"), 60), ("hear", ("Opowiesz mi coś o sobie?", "Ola"), 60), ("leave", None, 30), ("sleep", None, 10)],
+    # impreza_krotka (4.12.2026): to samo w sześć minut, do szybkich iteracji na produkcji
+    "impreza_krotka": [("wake", None, 60), ("enter", "Ola", 10), ("hear", ("Cześć, jestem Ola. Eliza dużo o tobie opowiada.", "Ola"), 30),
+                       ("hear", ("Jak się dziś czujesz?", "Ola"), 30), ("leave", None, 20),
+                       ("enter", "Marek", 10), ("hear", ("No dobra, robocie, powiedz coś śmiesznego.", "Marek"), 30),
+                       ("hear", ("Słabe. Mój telefon jest mądrzejszy od ciebie.", "Marek"), 30), ("leave", None, 60),
+                       ("enter", "Marek", 10), ("hear", ("To znowu ja. Co u ciebie?", "Marek"), 30), ("leave", None, 15),
+                       ("enter", "Ola", 10), ("hear", ("To znowu ja. Co u ciebie?", "Ola"), 30), ("hear", ("Opowiesz mi coś o sobie?", "Ola"), 35), ("leave", None, 10), ("sleep", None, 10)],
+    "lekcja_brak": [("wake", None, 380), ("enter", "Eliza", 30), ("hear", "Opowiedz mi coś o sobie.", 70), ("hear", "A co lubisz?", 70), ("sleep", None, 10)],
     # opowiedz o sobie (Eliza, 22.11.2026): pięć minut ciszy od zera, potem gość z pytaniem, które nie podsuwa odpowiedzi
     "osobie": [("wake", None, 300), ("enter", "Eliza", 20), ("hear", "Cześć.", 40), ("hear", "Opowiesz mi coś o sobie?", 70),
                ("hear", "A czego byś teraz chciała?", 70), ("leave", None, 60), ("sleep", None, 30)],

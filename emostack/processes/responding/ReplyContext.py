@@ -57,8 +57,25 @@ class ReplyContext:
         else:
             schema = self.template.fill("schemaWords", INTERLOCUTOR=self.hereAndNow.person)
             layout = "userWords"
-        return self.template.fill(layout, forModel, CONTEXT=self.render(), INTERLOCUTOR=self.hereAndNow.person,
+        text = self.template.fill(layout, forModel, CONTEXT=self.render(), INTERLOCUTOR=self.hereAndNow.person,
                                   INPUT=self.words, SCHEMA=schema)
+        return self._withBody(text) if layout == "userWords" else text
+
+    body = None   # against: the body's raw signal of this moment (what was heard goes against a want), or None
+
+    def _withBody(self, text):
+        """against (Eliza, 18.12.2026): the body has already given how this moment is in its rawest form. The being is told so
+        before it writes what the moment is for it, and the number of the feeling is the body's."""
+        if not self.body:
+            return text
+        ask = text.rfind("Now write ")
+        if ask < 0:
+            return text
+        start = text.rfind("\n", 0, ask) + 1
+        told = self.template.fill("bodyAgainst", WANT=self.body["want"], SIGNAL=self.body["signal"]).rstrip("\n")
+        text = text[:start] + told + "\n\n" + text[start:]
+        text = text.replace('"valence": <-1.0 .. +1.0>,', '"valence": %.2f,' % self.body["valence"], 1)
+        return text.replace('"intensity": <0.0 .. 1.0>', '"intensity": %.2f' % self.body["intensity"], 1)
 
     def responseFormat(self):
         return self.template.json("responseFormatArrival" if self.kind == self.ARRIVAL or self.kind in self.OWN
@@ -78,7 +95,11 @@ class ReplyContext:
         self._renderKnown(lines)
         self._renderFocus(lines)
         self._renderFound(lines)
+        if self.caught:
+            lines.append("\n" + self.caught)
         return "\n".join(lines)
+
+    caught = ""   # caughtreply: the being was about to say the same words once more
 
     foundInWorld = None   # the present: callable() -> (query, [found]) or None, what the being has just looked up in the world
 

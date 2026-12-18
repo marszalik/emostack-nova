@@ -12,17 +12,25 @@ H=${NOVA_HOME:-$(cd "$(dirname "$0")" && pwd)}
 CONF=$HOME/.config/systemd/user/present.service.d/zycie.conf
 # zero_nowa (Eliza, 22.11.2026): każdy nowy start od zera to osobna instancja z własną pamięcią, zapisana pod własną nazwą i nigdy nie nadpisuje poprzedniej
 [ "$1" = "zero_nowa" ] && set -- "zero_$(date +%Y-%m-%d_%H%M)"
+# nova_nowa (4.12.2026): nowa Nova od czystego startu („Nazywam się Nova.”, „Mówię po polsku.”) z pojęciami i z dyspozycją jako wektorem, osobna pamięć pod własną nazwą
+[ "$1" = "nova_nowa" ] && set -- "nova_$(date +%Y-%m-%d_%H%M)"
 case "$1" in
-  "") echo "włączone: $(sed -n 's/^# zycie=//p' $CONF 2>/dev/null || echo pierwsza)"; echo "dostępne: pierwsza czysta czysta_pojecia pierwsza_pojecia zero_pojecia $(ls -d $H/zycia/zero_* 2>/dev/null | xargs -n1 basename | grep -v '^zero_pojecia$' | tr '\n' ' ')$(ls -d $H/zycia/postac_* 2>/dev/null | xargs -r -n1 basename | tr '\n' ' ')"; exit 0;;
+  "") echo "włączone: $(sed -n 's/^# zycie=//p' $CONF 2>/dev/null || echo pierwsza)"; echo "dostępne: pierwsza czysta czysta_pojecia pierwsza_pojecia zero_pojecia $(ls -d $H/zycia/zero_* 2>/dev/null | xargs -n1 basename | grep -v '^zero_pojecia$' | tr '\n' ' ')$(ls -d $H/zycia/nova_20* 2>/dev/null | tail -2 | xargs -r -n1 basename | tr '\n' ' ')$(ls -d $H/zycia/postac_* 2>/dev/null | xargs -r -n1 basename | tr '\n' ' ')"; exit 0;;
   pierwsza) DB=$H/data/present.db; LOG=$H/strumien.jsonl; BIRTH=narodziny.json;;
   czysta)   DB=$H/zycia/czysta/present.db; LOG=$H/zycia/czysta/strumien.jsonl; BIRTH=narodziny_imie.json;;
   czysta_pojecia)   DB=$H/zycia/czysta_pojecia/present.db; LOG=$H/zycia/czysta_pojecia/strumien.jsonl; BIRTH=narodziny_imie.json; POJECIA=1;;
   pierwsza_pojecia) DB=$H/zycia/pierwsza_pojecia/present.db; LOG=$H/zycia/pierwsza_pojecia/strumien.jsonl; BIRTH=narodziny.json; POJECIA=1;;
   zero_pojecia) DB=$H/zycia/zero_pojecia/present.db; LOG=$H/zycia/zero_pojecia/strumien.jsonl; BIRTH=narodziny_zero.json; POJECIA=1; ZERO=1;;
-  zero_20*) DB=$H/zycia/$1/present.db; LOG=$H/zycia/$1/strumien.jsonl; BIRTH=narodziny_zero.json; POJECIA=1; ZERO=1;;
+  nova_20*) DB=$H/zycia/$1/present.db; LOG=$H/zycia/$1/strumien.jsonl; BIRTH=narodziny_imie.json; POJECIA=1; DISPVEC=1
+            mkdir -p $H/zycia/$1; [ -s $H/zycia/$1/opcje.txt ] || echo "hab2,softgain,sameopts,smallquery,said,newthought,body,ownapp,fed,novel,vessel,sign,tries,press,wane,shelve,alike,wants,wantsstay,letrepeat,constructs,concepts,conceptsawake,nameless,vision,hearingonly,nosenses,threads,caughtreply" > $H/zycia/$1/opcje.txt;;
+  zero_20*) DB=$H/zycia/$1/present.db; LOG=$H/zycia/$1/strumien.jsonl; BIRTH=narodziny_zero.json; POJECIA=1; ZERO=1
+            # nowa instancja od zera (4.12.2026) dostaje najnowszy zestaw: przełączanie wątku, łapanie powtórzeń, wektor. Starsze instancje zostają przy swoim
+            [ -d $H/zycia/$1 ] || { mkdir -p $H/zycia/$1; echo "hab2,softgain,sameopts,smallquery,said,newthought,body,ownapp,fed,novel,vessel,sign,tries,press,wane,shelve,alike,wants,wantsstay,letrepeat,constructs,concepts,conceptsawake,nameless,vision,sensesnothing,threads,caughtreply" > $H/zycia/$1/opcje.txt; }
+            grep -q caughtreply $H/zycia/$1/opcje.txt 2>/dev/null && DISPVEC=1;;
   # postać (Eliza, 28.11.2026): osobne życie z własnymi narodzinami i własnym imieniem, np. owca jako postać w grze. Zakłada je panel.
   postac_*) [ -f "$H/zycia/$1/narodziny.json" ] || { echo "nie znam życia: $1"; exit 1; }
             DB=$H/zycia/$1/present.db; LOG=$H/zycia/$1/strumien.jsonl; BIRTH=zycia/$1/narodziny.json; POJECIA=1
+            { [ -f $H/zycia/$1/wektor ] || grep -q caughtreply $H/zycia/$1/opcje.txt 2>/dev/null; } && DISPVEC=1   # postać z najnowszego silnika dostaje też wektor
             IMIE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["being"])' "$H/zycia/$1/narodziny.json");;
   *) echo "nie znam życia: $1"; exit 1;;
 esac
@@ -49,5 +57,7 @@ echo "Environment=PRESENT_FOCUS=8" >> $CONF
 [ -n "$IMIE" ] && echo "Environment=\"PRESENT_NAME=$IMIE\"" >> $CONF
 # funkcje ustawione dla tej postaci w panelu (Eliza, 28.11.2026): plik opcje.txt w katalogu życia ma pierwszeństwo przed zestawem domyślnym
 [ -s "$(dirname $DB)/opcje.txt" ] && echo "Environment=PRESENT_OPT=$(tr -cd 'a-z0-9,' < "$(dirname $DB)/opcje.txt")" >> $CONF
+# dyspozycja jako wektor (4.12.2026): do ostatniego zestawu opcji dochodzi dispvec i rawweight. Serwer modelu trzyma wektor, bez tych opcji jest on wyłączony
+[ -n "$DISPVEC" ] && echo "$(grep "^Environment=PRESENT_OPT=" $CONF | tail -1),dispvec,rawweight" >> $CONF
 systemctl --user daemon-reload && systemctl --user restart present
 sleep 8; echo "włączone: $1"; curl -s -m 5 localhost:8134/state | cut -c1-200; echo

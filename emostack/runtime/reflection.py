@@ -1,3 +1,5 @@
+import os
+import random
 from emostack.action.SearchWeb import SearchWeb
 from emostack.core.options import on
 from emostack.processes.introspection.IntrospectionContext import IntrospectionContext
@@ -73,11 +75,14 @@ class reflection:
                 context = build()
             if self.turned:
                 context.previous, context.turnedNow = None, True
+                context.turnedTo, context.recalled = self.turnedTo, self.recalled
+                self.turnedTo = ""
             self.step = self.introspection.reflect(context, self.being.temperament)
             self.turned = False
             if self.step is None:
                 break
             wasTurned = getattr(context, "turnedNow", False)
+            self.justTurned = wasTurned   # threads: a thought on a new thread gets its own decision before the attention may turn again
             thought = self._keepThought(now)
             if wasTurned and self.intentions is not None:
                 # newthought: thinking of something new that brings nothing new is doing the same thing again; its pull wears as any such act does
@@ -111,7 +116,7 @@ class reflection:
     def _decide(self, context, waiting):
         """The thought has come and is one more thing that reached the being. The same step of deciding as
         after anything else chooses what the being does now."""
-        options = ["do_not_react", "think_about_it"] + (["think_of_something_new"] if on("newthought") else []) + ["search_memory"]
+        options = ["do_not_react", "think_about_it"] + (["think_of_something_new"] if on("newthought") and not on("threads") else []) + ["search_memory"]
         if self.webSearch is not None:
             options.append("search_web")
         options.append("say_aloud")
@@ -157,6 +162,9 @@ class reflection:
         text = context.render()
         info = {"after": "thought", "closed": closed, "bringsNew": gain, "threshold": self.minGain,
                 "likeness": round(highest, 3), "alikeLately": lately}
+        if on("threads") and not waiting and closed != "maxSteps" and not self.justTurned and self._thread(text, stimuli, max(lately, 1 if self.recurred else 0)):
+            self.goOn = True   # the attention turned: the next thought starts from what it turned to
+            return
         if len(options) == 1:
             self.deciding.passed(stimuli, options[0], info)   # nothing to choose from: the harness closes it, no call
             return
@@ -175,11 +183,15 @@ class reflection:
         stimuli = self.intentions.stimuli(self.being.name) + self._kept()
         if not stimuli:
             return True
-        options = ["do_not_react", "think_about_it"] + (["think_of_something_new"] if on("newthought") else []) + ["search_memory"]
+        options = ["do_not_react", "think_about_it"] + (["think_of_something_new"] if on("newthought") and not on("threads") else []) + ["search_memory"]
         if self.webSearch is not None:
             options.append("search_web")
         options.append("say_aloud")
         text = context.render()
+        if on("threads") and self._thread(text, stimuli, 0):
+            self.intentions.came()
+            self.goOn = False
+            return True
         damp = dict(self.intentions.damp())
         self._wearNew(damp, options)
         made = self.deciding.decide(self.being.name, text, stimuli, options, info={"after": "clock"}, damp=damp)
@@ -264,6 +276,78 @@ class reflection:
 
     def _turn(self):
         self.direction, self.recalled, self.turned = "", None, True
+
+    turnedTo = ""   # threads: what the attention turned to, in words, for the one thought that follows
+    justTurned = False
+    TURN_KINDS = {"world": "something out in the world she is curious about.", "story": "a story of her own that she makes up."}
+
+    def _thread(self, text, stimuli, lately):
+        """threads: whether the attention leaves what it is on is asked on its own (one token on the small view). The harness does the
+        arithmetic: thoughts alike lately hold the attention less, as they pull less toward thinking on. When it turns, what it turns to is
+        a concrete thing the being has: something it lived that is not on its mind, something it wants, or a kind of thing with no content yet."""
+        if self.intentions is None:
+            return False
+        small = self.deciding.small(text)
+        share = self.deciding.turns(self.being.name, small, stimuli)
+        gain = float(os.environ.get("PRESENT_TURN", "0.5"))
+        leave, stay = share * gain, (1.0 - share) * (self.habituationStep ** lately)
+        chance = leave / (leave + stay) if leave + stay else 0.0
+        info = {"share": round(share, 3), "alikeLately": lately, "chance": round(chance, 3), "turned": random.random() < chance}
+        if not info["turned"]:
+            self.deciding.turned(info)
+            return False
+        recent = {record.id for record in self.hippocampus.mostRecentlyFelt(8)}
+        lived = [record for record in self.hippocampus.all() if record.id not in recent and (record.conclusion or record.feeling)]
+        wants = [want for want, _ in self.intentions.wants()]
+        kinds, things = dict(self.TURN_KINDS), {}
+        if lived:
+            things["memory"] = self._farthest(lived)
+            kinds["memory"] = "something she lived earlier that is not on her mind now."
+        if wants:
+            things["want"] = random.choice(wants)
+            kinds["want"] = "something she would like to come about."
+        spread = self.deciding.turnsTo(self.being.name, small, list(kinds.items()))
+        used = self.intentions.__dict__.setdefault("turnedLately", [])
+        pull = {kind: spread[kind] * self.habituationStep ** used[-4:].count(kind) for kind in kinds}   # a kind taken lately pulls less
+        if used and len(pull) > 1:
+            pull[used[-1]] = 0.0   # the attention does not turn twice in a row to the same kind of thing
+        kind = random.choices(list(pull), weights=[pull[k] or 1e-6 for k in pull])[0]
+        if kind == "want" and on("choosewant"):
+            # choosewant (Eliza, 17.12.2026): which want the attention turns to is the being's own choice from the whole list of
+            # what it wants; the harness only draws from the spread, as for every other decision. It may let them all be: then the attention stays.
+            shares = self.deciding.turnsToWant(self.being.name, text, stimuli, wants)
+            if shares is not None:
+                place = random.choices(range(len(shares)), weights=[s or 1e-6 for s in shares])[0]
+                info.update(wants=len(wants), wantSpread=[round(s, 3) for s in shares], chose="none" if place == len(shares) - 1 else wants[place][:200])
+                if place == len(shares) - 1:
+                    info["turned"] = False
+                    self.deciding.turned(dict(info, to=kind))
+                    return False
+                things["want"] = wants[place]
+        used.append(kind)
+        self._turn()
+        if kind == "memory":
+            self.recalled = self.hippocampus.withEpisodes([things["memory"]], self.episodesPerEntry)
+            self.turnedTo = "something you lived earlier, shown below under what came back to you."
+        elif kind == "want":
+            self.turnedTo = "something you would like to come about: " + things["want"]
+        else:
+            self.turnedTo = kinds[kind].replace("she is", "you are").replace("her own that she makes", "your own that you make")
+        self.intentions.ease(self.intentions.actEases)   # fed: an act of its own
+        self.deciding.turned(dict(info, to=kind, spread={k: round(v, 3) for k, v in spread.items()},
+                                  what=str(getattr(things.get(kind), "conclusion", things.get(kind, "")) or "")[:200]))
+        return True
+
+    def _farthest(self, lived):
+        """threads: what comes back when the attention turns is drawn by how far it lies from what is on the mind now: the farther, the likelier."""
+        thoughts = sorted((o for o in self.hippocampus.constructsOfKind("thought") if o.vector), key=lambda o: o.happenedAt)
+        now = thoughts[-1].vector if thoughts else None
+        able = [r for r in lived if now and r.vector and len(r.vector) == len(now)]
+        if not able:
+            return random.choice(lived)
+        far = [max(1e-6, 1.0 - self.formation._cosine(now, r.vector)) for r in able]
+        nearest = min(far)
+        return random.choices(able, weights=[f - 0.9 * nearest for f in far])[0]
 
     def _again(self, reaction, what):
         """The same act once more is not a new act: the same words, the same thing looked for. One rule for every

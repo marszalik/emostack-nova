@@ -4,7 +4,7 @@ Nova is an artificial being built as code around a small frozen language model. 
 
 This repository holds the engine and the service that runs her. It is a working snapshot of research code, not a product. The project site, with the ontology, every mechanism and the records of runs, is [emostack.com](https://emostack.com). The earlier being of the paper, Aria, has its own repository: [marszalik/emostack](https://github.com/marszalik/emostack).
 
-State of the snapshot: 29 November 2026.
+State of the snapshot: 18 December 2026. The first snapshot was of 29 November 2026.
 
 ## What is in the code
 
@@ -17,6 +17,10 @@ State of the snapshot: 29 November 2026.
 | The body signal: when nothing new arrives, the harness makes a raw unpleasant signal that grows with the clock. The being writes what feeling it is | `intentions.py`, `decision.prompt` (`feelSystemBody`) |
 | Temperament as numbers that the model never sees described | `present.py` (`PRESENT_TEMPERAMENT`) |
 | Memory: felt interpretations (emo-thoughts) with episodes, cognitive constructs, sleep and night | `emostack/emoThought`, `emostack/hippocampus`, `emostack/processes/sleep` |
+| Threads of attention: whether the attention leaves what it is on is asked on its own | option `threads`, `decision.py` |
+| Caught repeats: the same words are not said once more. They come back to the being as an event | option `caughtreply`, `intentions.py` (`catch`) |
+| Dispositions through a control vector: how a meeting began is kept with who it was with, and acts as the scale of a control vector held by the model server | options `dispvec`, `rawweight`. Needs a llama.cpp server that takes a control vector scale per request |
+| What goes against a want: when the words the being hears go against an open want, the harness gives the raw sign of that moment (unpleasant, as strong as the want). The being writes what feeling it is and answers from it. `noagainst` switches this off | `intentions.py` (`bodyAgainst`), `reply.prompt`, `appraisal.prompt` |
 | Persons without names | option `nameless` |
 | Sight | option `vision` |
 

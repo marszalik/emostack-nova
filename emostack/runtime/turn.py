@@ -1,4 +1,9 @@
+import json
+import os
+import time
 from concurrent.futures import ThreadPoolExecutor
+
+from emostack.core.options import on
 
 from emostack.action.ActionTarget import ActionTarget
 from emostack.containers.Associations import Associations
@@ -249,7 +254,7 @@ class turn:
 
     # ---- the present: perceiving and answering apart (reakcja-w-introspekcji) ----
 
-    def perceive(self, utterance):
+    def perceive(self, utterance, body=None):
         """A trigger is perceived and felt at once: the disposition selection, recall and the engine's own
         searches, then the appraisal, which does not see the felt state. Whether and when to answer is
         decided in a moment of thinking. Returns what the answer, if any, will start from."""
@@ -257,6 +262,7 @@ class turn:
         person = utterance.person
         self.presence.heartbeat(conversation.sessionId)
         self.slot.load(self.clock.now())
+        steer = self._recognise(person, utterance.words) if on("dispvec") else 0.0
         with ThreadPoolExecutor(2) as pool:
             selecting = pool.submit(self._applicable, person, utterance.words)
             recalled = self.recall.involuntary(utterance.words, person, conversation.focus.ids())
@@ -267,9 +273,20 @@ class turn:
         others = self.presence.others(self.presenceKey, conversation.sessionId)
         self.searches = []
         state, focusEntries, hereAndNow = self._present(person, others, recent, self.hippocampus.size())
-        affect = self._appraise(utterance, None, state, focusEntries, hereAndNow)
+        if steer:
+            self.selection.processor.setSteer(steer)
+        try:
+            affect = self._appraise(utterance, None, state, focusEntries, hereAndNow, body)
+        finally:
+            if steer:
+                self.selection.processor.setSteer(0.0)
+        if body and affect is not None:   # against: the sign and the strength of this moment are the body's; the words of the feeling are the being's
+            affect.valence, affect.intensity = -body["intensity"], body["raw"]   # the temperament bends them where every feeling is bent
         self._probe(utterance, recalled)
-        return Perception(utterance, dispositions, self.associations.records(), list(self.searches), affect)
+        perception = Perception(utterance, dispositions, self.associations.records(), list(self.searches), affect)
+        perception.steer = steer
+        perception.body = body
+        return perception
 
     def respond(self, perceptions, decided=False):
         """The reaction (reakcja-wymuszona): every trigger gets one. One call for all that was said and not
@@ -296,6 +313,7 @@ class turn:
                                held=self._slotBlock(), summary=conversation.focus.summary,
                                dispositions=[disposition.rule for disposition in dispositions],
                                lastDays=self._lastDays())
+        context.body = max((p.body for p in perceptions if getattr(p, "body", None)), key=lambda b: b["intensity"], default=None)   # against
         if decided:   # a thought already chose to answer: the reaction is only the words now
             chosen = context.responseFormat()
             props = chosen["json_schema"]["schema"]["properties"]
@@ -306,6 +324,13 @@ class turn:
         reaction = self.responding.react(context)
         if reaction.failed:
             return TurnOutcome(failed=True)
+        caught = getattr(self, "saidBefore", None)
+        event = caught(reaction.words) if caught and reaction.words else ""
+        if event:   # caughtreply: the same words once more are not said; the being sees it and answers again, once
+            context.caught = event
+            again = self.responding.react(context)
+            if not again.failed:
+                reaction = again
         decision = reaction.decision or ("reply" if reaction.words else "do_not_react")
         if decided:
             decision = "reply" if reaction.words else "do_not_react"
@@ -586,7 +611,35 @@ class turn:
         layer is switched off."""
         return None if self.lastDays is None else self.lastDays.current()
 
+    def _recognise(self, person, words):
+        """dispvec: the control vector scale for these words. A held disposition fits when it was made with this person, or when the
+        model takes this moment for a beginning of its kind. Of those that fit, the one that pulls hardest gives the number."""
+        if not self.selection.hasAny(self.being):
+            return 0.0
+        held = [d for d in self.selection.repository.strongestFirst(self.being.id, self.selection.base) if d.isActive() and " :: " in d.rule][:6]
+        if not held:
+            return 0.0
+        moments = [entry for entry in self.conversation.focus.moments(person)
+                   if any(self.eventWords.isSaid(episode.asItHappened) for episode in entry.record.episodes or [])]
+        lines = [episode.text(Rendering.AS_IT_HAPPENED) for entry in moments[-2:] for episode in entry.record.episodes or []]
+        situation = Situation("\n".join(lines + [self.eventWords.said(person, words)]).strip())
+        best, seen = None, []
+        for d in held:
+            who, kind = d.rule.split(" :: ", 1)
+            sure = 1.0 if who == str(person) else self.selection.recognise(self.being, kind, situation)
+            seen.append({"with": who, "kind": kind, "weight": round(d.weight, 3), "fit": round(sure, 3)})
+            if sure > 0.5 and (best is None or self.being.temperament.pull(d.weight) > self.being.temperament.pull(best.weight)):
+                best = d
+        steer = round(best.weight * float(os.environ.get("PRESENT_DISPVEC_GAIN", "0.35")), 3) if best is not None else 0.0
+        call = {"purpose": "dispositionRecognition", "system": "", "user": situation.text, "temperature": 0, "responseFormat": None,
+                "answer": json.dumps({"scale": steer, "held": seen}, ensure_ascii=False), "at": time.time()}
+        for recorder in list(self.selection.processor.recorders):
+            recorder(call)
+        return steer
+
     def _applicable(self, person, words):
+        if on("dispvec"):   # nothing is shown to the being: the disposition acts through the vector
+            return []
         if not self.selection.hasAny(self.being):
             return []
         moments = [entry for entry in self.conversation.focus.moments(person)
@@ -624,7 +677,7 @@ class turn:
         """The held thoughts as their own block, when they are not placed in the focus line."""
         return [] if self.parameters["heldThoughtsInLine"] else self.slot.held()
 
-    def _appraise(self, utterance, reaction, state, focusEntries, hereAndNow):
+    def _appraise(self, utterance, reaction, state, focusEntries, hereAndNow, body=None):
         associationIds = self.associations.ids()
         remembered = [record for record in state if record.id in associationIds]
         counts = hereAndNow.senses.attentionAndMemory
@@ -635,6 +688,7 @@ class turn:
             HereAndNow(hereAndNow.now, hereAndNow.beingName, hereAndNow.person, hereAndNow.otherSessions, senses),
             remembered, focusEntries, self.clock, self.feelingWords, self.fading, self.rumination,
             utterance.words, summary=self.conversation.focus.summary)
+        context.body = body
         affect = self.appraisal.appraise(context)
         if affect is None and reaction is not None:
             return Affect(reaction.feeling, reaction.conclusion, reaction.valence, reaction.intensity)
@@ -702,8 +756,12 @@ class turn:
         if len(moments) < 2:
             return
         peak = max(moments, key=lambda record: abs(record.valence))
-        self.learning.learn(self.being, self.conversation.closingContext, self.carried.text(),
-                            peak.valence or 0.1)
+        self.learning.person = str(person)
+        strength = peak.valence or 0.1
+        if on("dispvec") and on("rawweight"):   # the feeling tied to what was heard itself, before the temperament bends it
+            raw = [self.being.temperament.unbentValence(record.valence) for record in moments]
+            strength = max(raw, key=abs) or 0.1
+        self.learning.learn(self.being, self.conversation.closingContext, self.carried.text(), strength)
 
     @staticmethod
     def _kindProbe(kind):

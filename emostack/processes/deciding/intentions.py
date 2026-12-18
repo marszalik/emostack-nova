@@ -230,6 +230,7 @@ class intentions:
         What the being did has its outcome where it acted: words said aloud in what comes from outside,
         thinking and searching in what comes from inside."""
         self._fade()
+        strongest = None   # against: the strongest want that what has just come goes against
         if new and not (channel == "inside" and on("fed")):   # fed: its own thought is not a trigger from outside, it only eases (Eliza, 22.11.2026)
             self.trigger()
         # judged where it was first acted on: a want of the other person is not closed by a thought.
@@ -242,7 +243,9 @@ class intentions:
                 p = self.deciding.fulfilled(being, held.text, came, did, held.sign)
                 against = getattr(self.deciding, "against", None)
                 if p < self.fulfilledAt and against is not None and against >= self.againstAt:
-                    self._tell("against", held, came=came, p=round(against, 3))   # only told: nothing follows from it yet
+                    self._tell("against", held, came=came, p=round(against, 3))
+                    if channel == "outside" and (strongest is None or held.weight > strongest.weight):
+                        strongest = held
             else:
                 p = self.deciding.fulfilled(being, held.text, came)
             if p >= self.fulfilledAt:
@@ -252,6 +255,18 @@ class intentions:
                     self.__dict__.setdefault("caught", []).append({
                         "kind": "fulfilled", "what": held.text, "n": 0, "pleasant": True, "strength": held.weight, "at": self.now(), "given": False,
                         "event": f"You wanted: {held.text} It has come: {' '.join(str(came).split())[:200]}"})
+        return self.bodyAgainst(strongest)
+
+    def bodyAgainst(self, held):
+        """against (Eliza, 18.12.2026): what has just reached the being goes against what it wanted. To the body this is
+        unpleasant, as strong as the want was, and the temperament bends it as it bends every feeling. This is the raw signal
+        of the moment; what the feeling is, the being tells itself. None when nothing went against a want, or with `noagainst`."""
+        if held is None or on("noagainst"):
+            return None
+        raw = max(0.0, min(1.0, float(held.weight)))
+        strength = self.temperament.bentIntensity(raw) if self.temperament is not None else raw
+        valence = self.temperament.bentValence(-strength) if self.temperament is not None else -strength
+        return {"want": held.text, "signal": self._wordOf(strength), "valence": valence, "intensity": strength, "raw": raw}
 
     def notice(self, text, kind="noticed"):
         """Something happened that the being should know and that is no feeling of its own: for example that someone left.

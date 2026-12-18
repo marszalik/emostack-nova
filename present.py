@@ -289,6 +289,11 @@ def recorder(call):
             **({"dotarlo": str(data["came"])[:200], "p": data.get("p")} if data.get("came") else {}),
             **({"proba": str(data["did"])[:300], "przy": data.get("doing"), "p": data.get("p"), "prob": data.get("tries")} if data.get("did") else {}))
         return
+    if purpose == "decisionTurn":   # threads: osobne pytanie o zmianę wątku
+        log("wątek", zmiana=bool(data.get("turned")), udzial=data.get("share"), szansa=data.get("chance"), podobnych=data.get("alikeLately"),
+            **({"ku": data.get("to"), "rozklad": data.get("spread"), "co": str(data.get("what", ""))[:200]} if data.get("turned") else {}),
+            **({"wybor": data.get("chose"), "pragnien": data.get("wants"), "rozklad_pragnien": data.get("wantSpread")} if data.get("chose") is not None else {}))   # choosewant: jej własny wybór z listy pragnień
+        return
     if purpose == "decisionNote":
         log("wstrzymane", co=str(data.get("why", "")), czym=str(data.get("what", "")))
         return
@@ -519,6 +524,10 @@ def face():
 # ---------- kroki strumienia ----------
 
 def say(text, to=None):
+    if _on("caughtreply") and MIND.parameters.get("decisionStep") and MIND._intentions().done(text, "reply"):
+        MIND._intentions().catch("reply", text)   # caughtreply (Eliza, 4.12.2026): te same słowa jeszcze raz nie padają, wracają do niej jako zdarzenie
+        log("złapana powtórka", tekst=text, do=to or P.who)
+        return
     log("MÓWI", tekst=text, do=to or P.who)
     try:   # każde działanie niesie intencję (Eliza, 18.11): czego chciała, mówiąc to
         around = (f"hearing: {', '.join(sign(p) for p in P.people)} is here with you" if P.people else "hearing: nobody is here with you") + \
@@ -586,7 +595,15 @@ def perceive(ev):
     if who not in P.people:
         near(who)
         P.people[who], _ = MIND.open(NAME, sign(who))
-    perception = MIND.perceive(P.people[who], ev["text"])
+    body = None
+    try:   # to, co dotarło, jest zestawiane z otwartymi intencjami. Gdy idzie wbrew pragnieniu, ciało daje znak tej chwili (Eliza, 18.12.2026)
+        body = MIND.arrived(NAME, f'{sign(who)} said: "{ev["text"]}"')
+    except Exception as error:
+        log("błąd", co="intencja: " + repr(error)[:160])
+    perception = MIND.perceive(P.people[who], ev["text"], body=body)
+    if body and perception.affect is not None:
+        log("uczucie", co=str(perception.affect.feeling), cel="wbrew: You wanted: " + str(body["want"])[:160],
+            walencja=round(float(body["valence"]), 3), sila=round(float(body["intensity"]), 2))
     with P.lock:
         P.perceived.setdefault(who, []).append(perception)
         if perception.affect is not None:
@@ -594,10 +611,6 @@ def perceive(ev):
                             "walencja": round(float(perception.affect.valence), 2),
                             "siła": round(float(perception.affect.intensity), 2)})
     P.heardLast = ev["text"]
-    try:   # to, co dotarło, jest zestawiane z otwartymi intencjami
-        MIND.arrived(NAME, f'{sign(who)} said: "{ev["text"]}"')
-    except Exception as error:
-        log("błąd", co="intencja: " + repr(error)[:160])
     log("postrzega", co=f"{who}: {ev['text']}", uczucie=perception.affect.feeling if perception.affect else "",
         czeka=len(P.perceived[who]), czas=round(time.time() - t, 2))
 
@@ -992,11 +1005,13 @@ def sense(line, speech=False, person=None):
         if not speech and line.startswith("/wejdz"):
             P.who = line[6:].strip() or "Gość"
             P.waiting.append({"kind": "wejscie", "who": P.who})
+            log("obecność", co=f"Wchodzi {P.who}.")   # bodziec widoczny w przebiegu od razu, jak słowa
             P.lastOutside = time.time()
         elif not speech and line == "/wyjdz":
             who = person or P.who
             if who:
                 P.waiting.append({"kind": "wyjscie", "who": who})
+                log("obecność", co=f"{who} wychodzi.")
                 if P.who == who:
                     P.who = next((p for p in P.people if p != who), None)
                 P.lastOutside = time.time()
