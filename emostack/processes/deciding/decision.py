@@ -40,15 +40,15 @@ class decision:
 
     pairLean = {"think_about_it": 0.22, "think_of_something_new": 0.82}   # in the quiet the model gives them 0.755 and 0.204 where an even share is 0.167
     # the lean is a constant of the LLM model, so each model has its own. Measured on the same quiet moments
-    # (skrzywienie_modele.py, 28.11.2026): Bonsai 2.5 gives thinking on 0.66 where an even share is 0.25,
+    # (28.11.2026): Bonsai 2.5 gives thinking on 0.66 where an even share is 0.25,
     # and in the pair 0.584 and 0.061 where an even share is 0.167. A model not named here keeps the values above.
-    # Qwen4 35B-A3B on the same quiet moments (research/nova_qwen4_liczenie_2026-12-17/skrzywienie_qwen4.py, 17.12.2026): thinking on 0.736,
+    # Qwen4 35B-A3B on the same quiet moments (17.12.2026): thinking on 0.736,
     # and in the pair 0.656 and 0.068.
     modelLeans = {"bonsai": {"thinkLean": 0.38, "pairLean": {"think_about_it": 0.29, "think_of_something_new": 2.7}},
                   "qwen4": {"thinkLean": 0.34, "pairLean": {"think_about_it": 0.25, "think_of_something_new": 2.45}}}
     eps = 0.01            # keeps a lean close to zero from blowing a reaction up
     # evenlean (Eliza, 29.11.2026): the LLM model is normalised before the harness uses it. Its spread over all the
-    # reactions is measured once on stimuli that carry no pull (random words, no life behind them: sklonnosc_slowa.py)
+    # reactions is measured once on stimuli that carry no pull (random words, no life behind them: lean_words.py)
     # and divided out, so that with nothing pulling every reaction gets an even share. What is left comes from the
     # situation. Measured apart for the being alone and with someone waiting for an answer.
     evenLeans = {

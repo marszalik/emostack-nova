@@ -1,15 +1,26 @@
 import math
+import os
 import re
 
 from emostack.processes.recall.Cluster import Cluster
+
+
+def stopWordsOf(code=""):
+    """The words that say nothing about a feeling. The English ones are here. The words of another language are
+    read from the optional file stopWords.<code>.txt next to this module, one word per line."""
+    words = {"i", "a", "to", "do", "the", "feel"}
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"stopWords.{code}.txt")
+    if code and os.path.isfile(path):
+        with open(path, encoding="utf-8") as file:
+            words |= {line.strip() for line in file if line.strip()}
+    return words
 
 
 class ruminationClusters:
     """Groups records that are the same feeling recurring: their feeling and conclusion share most
     words, their conclusions are the same, or their vectors are almost equal."""
 
-    stopWords = {"się", "i", "że", "to", "jest", "w", "na", "z", "o", "a", "mnie", "ale", "czuję",
-                 "jak", "co", "tym", "do", "po", "the", "feel"}
+    stopWords = stopWordsOf()   # the host sets the words of the being's language when it is not English
 
     def __init__(self, vectorThreshold=0.92, wordOverlap=0.6):
         self.vectorThreshold = vectorThreshold

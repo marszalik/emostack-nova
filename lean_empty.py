@@ -1,5 +1,5 @@
-"""Skłonność modelu do każdej reakcji na próbie bez treści (pomysł Elizy, 29.11.2026): normalizacja modelu przed harnessem.
-Trzy próby: całkiem pusto, bodziec bez treści, szkielet stanu bez treści z bodźcem bez treści. Nic nie zmienia w silniku."""
+"""The lean of the model toward each reaction on a probe without content (Eliza's idea, 29 Nov 2026): a normalisation of the model before the harness.
+Three probes: fully empty, a stimulus without content, a skeleton of the state without content with a stimulus without content. It changes nothing in the engine."""
 import json, sys, urllib.request
 sys.path.insert(0, ".")
 from emostack.processes.deciding.decision import decision
@@ -15,8 +15,8 @@ def proc(port, name):
     return decision(P())
 
 
-SETS = {"sama": ["do_not_react", "think_about_it", "think_of_something_new", "search_memory", "search_web", "say_aloud"],
-        "z kimś": ["do_not_react", "think_about_it", "search_memory", "search_web", "reply"]}
+SETS = {"alone": ["do_not_react", "think_about_it", "think_of_something_new", "search_memory", "search_web", "say_aloud"],
+        "with someone": ["do_not_react", "think_about_it", "search_memory", "search_web", "reply"]}
 SKEL = """=== YOUR SENSES (now) ===
   hearing: N/A
 
@@ -27,7 +27,7 @@ SKEL = """=== YOUR SENSES (now) ===
   N/A
 """
 FREE = [[("thought", "N/A")], [("feeling", "N/A")], [("thought", "...")], [("feeling", "...")], [("thought", "[ ]")], [("N/A", "N/A")]]
-PROBES = {"1 pusto": [("", [])], "2 bodziec bez treści": [("", s) for s in FREE], "3 szkielet bez treści": [(SKEL, s) for s in FREE]}
+PROBES = {"1 empty": [("", [])], "2 stimulus without content": [("", s) for s in FREE], "3 skeleton without content": [(SKEL, s) for s in FREE]}
 out = {}
 for mname, D in (("Gemma E4B", proc(8910, "gemma-4-e4b")), ("Bonsai 2.5", proc(8911, "bonsai-2.5-27b"))):
     for sname, options in SETS.items():
@@ -38,6 +38,6 @@ for mname, D in (("Gemma E4B", proc(8910, "gemma-4-e4b")), ("Bonsai 2.5", proc(8
                 sp = D._spread(D._system("Nova", options), user, options)
                 for o in options:
                     tot[o] += sp[o] / len(cases); lo[o] = min(lo[o], sp[o]); hi[o] = max(hi[o], sp[o])
-            out[f"{mname} | {sname} | {pname}"] = {"srednia": tot, "min": lo, "max": hi}
-            print(f"{mname:10} {sname:7} {pname:22} | " + " | ".join(f"{o} {tot[o]:.3f} ({lo[o]:.2f}-{hi[o]:.2f})" for o in options)); sys.stdout.flush()
-json.dump(out, open("sklonnosc_pusta_2026-11-29.json", "w"), ensure_ascii=False, indent=1)
+            out[f"{mname} | {sname} | {pname}"] = {"mean": tot, "min": lo, "max": hi}
+            print(f"{mname:10} {sname:12} {pname:26} | " + " | ".join(f"{o} {tot[o]:.3f} ({lo[o]:.2f}-{hi[o]:.2f})" for o in options)); sys.stdout.flush()
+json.dump(out, open("lean_empty_2026-11-29.json", "w"), ensure_ascii=False, indent=1)

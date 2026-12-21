@@ -19,7 +19,9 @@ class recall:
     passes, and the association filter chooses among the rest. Records of this conversation are
     not a memory: they are already in view as the conversation."""
 
-    namePattern = re.compile(r"(?<![.!?]\s)(?<!^)\b([A-ZŁŚŻŹĆŃÓĘĄ][a-ząćęłńóśźż]{2,})\b")
+    upperLetters = "A-Z" + "".join(letter for letter in map(chr, range(0xC0, 0x250)) if letter.isupper())   # Latin letters of any language
+    lowerLetters = "a-z" + "".join(letter for letter in map(chr, range(0xC0, 0x250)) if letter.islower())
+    namePattern = re.compile(rf"(?<![.!?]\s)(?<!^)\b([{upperLetters}][{lowerLetters}]{{2,}})\b")
 
     def __init__(self, hippocampus, embedder, filter, rumination, fading, clock, candidates=10,
                  nameBonus=0.5, strengthPasses=0.5, byFeeling=True, episodesPerCandidate=3):

@@ -1,5 +1,5 @@
 [Unit]
-Description=The present: strumień Novy (prototyp)
+Description=The present: the stream of Nova (prototype)
 
 [Service]
 WorkingDirectory=/path/to/emostack-nova

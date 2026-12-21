@@ -227,7 +227,7 @@ class stream:
         for s in arrived:
             s.done(self)
         self.restUntil = self.time.now() + float(self.rest())
-        self.tell("obieg", od=starters[0].after, bodzcow=len(starters), reakcja=reaction, czas=round(self.time.now() - started, 2))
+        self.tell("run", after=starters[0].after, stimuli=len(starters), reaction=reaction, seconds=round(self.time.now() - started, 2))
         return True
 
     def _againstWants(self, name, s):
@@ -239,7 +239,7 @@ class stream:
         try:
             return self.body.arrived(name, came, new=s.brings, channel=s.source)
         except Exception as error:
-            self.tell("błąd", co="zestawienie z pragnieniami: " + repr(error)[:160])
+            self.tell("error", what="against wants: " + repr(error)[:160])
             return None
 
     def _toMind(self, run, s):
@@ -281,11 +281,11 @@ class stream:
             s.feeling = run.appraisal.appraise(moment)
             if s.feeling is not None and s.signal:
                 s.feeling.valence, s.feeling.intensity = -s.signal["intensity"], s.signal["raw"]   # the temperament bends them where every feeling is bent
-                self.tell("uczucie", co=s.feeling.feeling, cel="wbrew: You wanted: " + str(s.signal["want"])[:160],
-                          walencja=round(float(s.signal["valence"]), 3), sila=round(float(s.signal["intensity"]), 2))
+                self.tell("feeling", what=s.feeling.feeling, about="against: You wanted: " + str(s.signal["want"])[:160],
+                          valence=round(float(s.signal["valence"]), 3), intensity=round(float(s.signal["intensity"]), 2))
         if s.feeling is not None and s.leavesMoment:
-            self.tell("postrzega", co=s.told(run.being.name), uczucie=s.feeling.feeling, walencja=round(float(s.feeling.valence), 2),
-                      sila=round(float(s.feeling.intensity), 2), czeka=len(self.waiting) + int(s.awaits))
+            self.tell("perceives", what=s.told(run.being.name), feeling=s.feeling.feeling, valence=round(float(s.feeling.valence), 2),
+                      intensity=round(float(s.feeling.intensity), 2), waiting=len(self.waiting) + int(s.awaits))
 
     def _chooseWant(self, name, text, lines, after):
         """Which of the things it wants the being goes after now is its own choice, made as every decision is: the model's
@@ -377,7 +377,7 @@ class stream:
             context.caught = self.body.caught[-1]["event"]
             again = self._written(run, name, reaction, context, told)
             if not again or self.body.done(again, "reply"):
-                self.tell("złapana powtórka", tekst=again or words, do=run.person)
+                self.tell("caughtRepeat", text=again or words, to=run.person)
                 return ""
             words = again
         if not words:
@@ -388,7 +388,7 @@ class stream:
         try:
             self.body.intend(name, around, reaction, words)   # every act carries what the being wanted of it
         except Exception as error:
-            self.tell("błąd", co="intencja: " + repr(error)[:160])
+            self.tell("error", what="intention: " + repr(error)[:160])
         self.body.ease(self.body.actEases)   # its own voice eases the stillness
         return words
 
@@ -477,7 +477,7 @@ class stream:
         if follows is not None:   # what the thought made the being believe, decide, want or dream of
             construct = run.formation.keepConstruct(being.id, follows.kind, follows.text, step)
             run.slot.activate(construct, now)
-            self.tell("konstrukt", co=construct.statement(), z_mysli=True)
+            self.tell("construct", what=construct.statement(), fromThought=True)
             if follows.kind == "goal":   # a goal of its own is a want the being carries from now on
                 self.body.want(name, follows.text, weight=self.body.feltNow() if self.body.feltNow is not None else 0.5)
         highest, lately = getattr(run.formation, "lastSimilar", (0.0, 0))
@@ -487,7 +487,7 @@ class stream:
                 self.body.reward(step.thought, novelty)   # a thought unlike the recent ones is pleasant in itself
             self.body.ease(1.0 - self.body.thoughtEases * novelty)   # the newer the thought, the more of the stillness it takes away
         if recurred:
-            self.tell("ciąg zatrzymany", co="ta myśl była powtórką wcześniejszej (podobieństwo co najmniej 0,90)")
+            self.tell("chainStopped", why="this thought repeated an earlier one (likeness of at least 0.90)")
         self.chain += 1
         self.justTurned = turnedTo is not None
         self.previous = (thought.text, thought.conclusion)

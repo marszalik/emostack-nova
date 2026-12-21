@@ -2,9 +2,9 @@
  "being": "Nova",
  "seeds": [
   {
-   "event": "Mówię po polsku.",
+   "event": "I speak English.",
    "feeling": "",
-   "conclusion": "Mówię po polsku.",
+   "conclusion": "I speak English.",
    "valence": 0.0,
    "intensity": 0.5
   }

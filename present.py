@@ -1,14 +1,15 @@
-"""The present: strumień, który żyje sam, na klonie silnika EmoStack (emostack/, PRESENT_ZMIANY.md).
+"""The present: a stream that runs on its own, on a clone of the EmoStack engine (emostack/).
 
-Pętla poznawcza i pamięć są silnika: reakcja to tura silnika (ocena chwili, odpowiedź, introspekcja z reakcji,
-gdy istota zatrzyma się, żeby pomyśleć), introspekcja niezależna to refleksja silnika, pamięć długa to hipokamp,
-slot, dyspozycje i ostatnie dni silnika. Własne są tylko: zegar, kolejka zmysłów, jeden strumień kroków,
-introspekcje, które ruszają same w ciszy, usypianie i budzenie triggerem, podgląd dla strony owcy.
+The cognitive loop and the memory belong to the engine. A reaction is a turn of the engine (appraisal of the moment,
+the answer, introspection from the reaction when the being stops to think). Independent introspection is the engine's
+reflection. Long memory is the engine's hippocampus, slot, dispositions and last days. The service owns only the clock,
+the queue of the senses, one stream of steps, introspections that start by themselves in the silence, falling asleep
+and waking by a trigger, and a view for the page of the being.
 
-Uruchom:  python3 present.py            (klawiatura)
-          python3 present.py --serve    (usługa HTTP dla strony owcy, port PRESENT_PORT, domyślnie 8134)
-Polecenia: /wejdz Imię   /wyjdz   /spij   /obudz   /koniec
-Każdy inny wiersz to słowa gościa, który jest w środku.
+Run:      python3 present.py            (keyboard)
+          python3 present.py --serve    (HTTP service for the page of the being, port PRESENT_PORT, 8134 by default)
+Commands: /enter Name   /leave   /sleep   /wake   /quit
+Every other line is the words of the guest who is inside.
 """
 import json, os, re, sqlite3, sys, threading, time, traceback, urllib.parse, urllib.request
 import base64, io
@@ -18,10 +19,11 @@ _realtime = time
 
 
 class _Time:
-    """Zegar usługi. Zwykle to po prostu czas. Z PRESENT_FAST=1 (szybkie testy, Eliza 22.11.2026) czekanie, w którym
-    nic się nie dzieje, jest przeskakiwane: wątek strumienia nie śpi, tylko przesuwa zegar, a wszystko, co zapisuje czas
-    (zapisy, intencje, cisza, log), widzi go tak, jakby minął. Przeskakuje tylko do granicy, którą wyznacza /advance,
-    żeby zegar nie uciekł, gdy nikt nie prowadzi testu. Wywołania modelu trwają tyle, ile trwają."""
+    """The clock of the service. Usually it is just time. With PRESENT_FAST=1 (fast tests, Eliza 22 Nov 2026) waiting in
+    which nothing happens is skipped: the stream thread does not sleep, it only moves the clock, and everything that
+    records time (records, intentions, silence, the log) sees it as if it had passed. It skips only up to the limit set
+    by /advance, so that the clock does not run away when nobody is leading a test. Calls of the model take as long as
+    they take."""
     fast = os.environ.get("PRESENT_FAST") == "1"
     skipped = 0.0
     until = 0.0
@@ -30,12 +32,12 @@ class _Time:
         return _realtime.time() + self.skipped
 
     def sleep(self, seconds):
-        if self.fast and threading.current_thread().name == "strumien" and self.time() + seconds <= self.until:
+        if self.fast and threading.current_thread().name == "stream" and self.time() + seconds <= self.until:
             self.skipped += seconds
             try:
                 MIND.time.advance(seconds)
                 with P.lock:
-                    P.state["siła"] = round(P.state["siła"] * 0.9955 ** seconds, 4)   # to, co zegar zrobiłby przez ten czas
+                    P.state["strength"] = round(P.state["strength"] * 0.9955 ** seconds, 4)   # what the clock would have done in this time
             except NameError:
                 pass
             _realtime.sleep(0.0005)
@@ -47,59 +49,60 @@ time = _Time()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from emostack.core.config import config as engineConfig      # noqa: E402  (klon silnika z tego katalogu)
+from emostack.core.config import config as engineConfig      # noqa: E402  (the clone of the engine from this directory)
 from emostack.runtime.engine import engine                   # noqa: E402
 
 NAME = os.environ.get("PRESENT_NAME", "Nova")
 PORT = int(os.environ.get("PRESENT_PORT", "8134"))
-LOG = os.environ.get("PRESENT_LOG", os.path.join(HERE, "strumien.jsonl"))
+LOG = os.environ.get("PRESENT_LOG", os.path.join(HERE, "stream.jsonl"))
 DB = os.environ.get("PRESENT_DB", os.path.join(HERE, "data", "present.db"))
 BASE = os.environ.get("PRESENT_BASE", "http://127.0.0.1:8910/v1")
 MODEL_NAME = os.environ.get("PRESENT_MODEL_NAME", "gemma-4-e4b")
-FACES = ("ciekawosc czulosc lek nieufnosc radosc rozbawienie smutek spokoj tesknota ulga uraza wycofanie "
-         "zaklopotanie zamyslenie zaskoczenie zlosc zmeczenie").split()
+FACES = ("curiosity tenderness fear distrust joy amusement sadness calm longing relief resentment withdrawal "
+         "embarrassment pensiveness surprise anger tiredness").split()
 
 
 
-MIN_PAUSE, MAX_PAUSE = 10, 300   # granice zegara: nie częściej niż co 10 s, nie rzadziej niż co 5 minut
+MIN_PAUSE, MAX_PAUSE = 10, 300   # limits of the clock: not more often than every 10 s, not less often than every 5 minutes
 
 
 def pause():
-    """Przerwa po łańcuchu introspekcji. Tempo wynika z istoty, nie z zegara (Eliza, 15.11): stan wyznacza
-    rytm (silne uczucie przynosi myśli często, spokój rzadko, a siła sama słabnie z czasem), uwaga może
-    wyciszyć wcześniej (gdy introspekcja nie widzi nic, co się wyróżnia, przerwa się wydłuża)."""
+    """The break after a chain of introspection. The pace comes from the being, not from the clock (Eliza, 15 Nov): the
+    state sets the rhythm (a strong feeling brings thoughts often, calm brings them rarely, and the strength fades by
+    itself with time), and attention can quiet things down earlier (when introspection sees nothing that stands out,
+    the break gets longer)."""
     with P.lock:
-        strength, act, cups = P.state["siła"], P.lastAct, P.coffee
+        strength, act, cups = P.state["strength"], P.lastAct, P.coffee
     seconds = MIN_PAUSE + (1.0 - max(0.0, min(1.0, strength))) * 110
     if act in ("none", "end"):
         seconds *= 2
-    seconds /= 1 + cups                  # kawa (Eliza, 15.11): każdy kubek skraca przerwy
+    seconds /= 1 + cups                  # coffee (Eliza, 15 Nov): every cup makes the breaks shorter
     return max(MIN_PAUSE / (1 + cups), min(MAX_PAUSE, seconds))
 
 
 PROFILE = {"baseUrl": BASE, "apiKey": "none", "model": MODEL_NAME, "jsonMode": "jsonSchema", "maxTokens": 2048,
            "timeoutSeconds": 180, "extraBody": {"chat_template_kwargs": {"enable_thinking": False}}}
-if os.environ.get("PRESENT_KEY_FILE"):   # model przez API (testy innych modeli, Eliza 22.11.2026): klucz czytany z pliku, nigdzie nie wypisywany
+if os.environ.get("PRESENT_KEY_FILE"):   # a model through an API (tests of other models, Eliza 22 Nov 2026): the key is read from a file and printed nowhere
     _found = re.search(r"sk-[A-Za-z0-9_\-]{20,}", open(os.environ["PRESENT_KEY_FILE"]).read())
     PROFILE = dict(PROFILE, apiKey=_found.group(0) if _found else "none", extraBody={}, timeoutSeconds=240)
 os.makedirs(os.path.dirname(DB), exist_ok=True)
 MIND = engine(engineConfig({
     "databasePath": DB, "processor": PROFILE,
     "embedder": {"baseUrl": "http://127.0.0.1:8897/v1", "apiKey": "none", "model": "nomic-embed-text-v1.5"},
-    "parameters": {"focusSize": int(os.environ.get("PRESENT_FOCUS", "4")),   # ile wpisów mieści uwaga (Eliza, 22.11.2026: szerzej)
+    "parameters": {"focusSize": int(os.environ.get("PRESENT_FOCUS", "4")),   # how many entries attention holds (Eliza, 22 Nov 2026: wider)
                    "recentCount": int(os.environ.get("PRESENT_FOCUS", "4")) + 1}}))
 
 from emostack.stimulus.outside import Words, Arrival, Departure, Sight, Waking, FallingAsleep   # noqa: E402
-STREAM = MIND.stream(NAME, asleep="--serve" in sys.argv)   # główny wątek owcy. Usługa startuje uśpiona: budzi ją dopiero bodziec
+STREAM = MIND.stream(NAME, asleep="--serve" in sys.argv)   # the main thread of the being. The service starts asleep: only a stimulus wakes it
 
 
 from emostack.core.promptTemplate import promptTemplate   # noqa: E402
-LANG_FILE = os.path.join(os.path.dirname(DB), "jezyk.txt")
+LANG_FILE = os.path.join(os.path.dirname(DB), "language.txt")
 
 
 def setLanguage(language=None):
-    """Język, w którym owca pisze wszystko (Eliza, 19.11): jedna zmienna dla każdego promptu. Pusty = wyłączone,
-    wtedy każdy prompt ma własną regułę jak dotąd. Ustawiany z panelu (plik), domyślnie z PRESENT_LANGUAGE."""
+    """The language in which the being writes everything (Eliza, 19 Nov): one variable for every prompt. Empty means off,
+    and then every prompt has its own rule as before. Set from the panel (a file), by default from PRESENT_LANGUAGE."""
     if language is None:
         try:
             language = open(LANG_FILE).read().strip()
@@ -115,26 +118,48 @@ def setLanguage(language=None):
 setLanguage()
 
 
+def languageCode():
+    """The code of the language this life is set to: "pl" for Polish, empty for English or when nothing is set."""
+    return {"polish": "pl"}.get(promptTemplate.language.strip().lower(), "")
+
+
+def languageFile(path):
+    """The version of a file for the set language when it exists next to it (X.pl.json for X.json), otherwise the file itself."""
+    root, extension = os.path.splitext(path)
+    chosen = f"{root}.{languageCode()}{extension}"
+    return chosen if languageCode() and os.path.isfile(chosen) else path
+
+
+from emostack.processes.recall.ruminationClusters import ruminationClusters, stopWordsOf   # noqa: E402
+ruminationClusters.stopWords = stopWordsOf(languageCode())
+
+
+PHRASES = {"guest": "Guest", "thought": "I thought: "}   # words the service puts in by itself: the name of a guest who gave none, the start of a thought folded into "today"
+_phrases = languageFile(os.path.join(HERE, "phrases.json"))
+if os.path.isfile(_phrases):
+    PHRASES.update(json.load(open(_phrases, encoding="utf-8")))
+
+
 class Present:
-    """To, co strona widzi z the present. Same pojemniki chwili (focus, stan, slot) trzyma silnik."""
+    """What the page sees of the present. The containers of the moment themselves (focus, state, slot) are kept by the engine."""
 
     def __init__(self):
         self.lock = threading.RLock()
-        self.who = None                 # kto ostatnio mówił albo wszedł (dla myśli z osobą obok)
-        self.people = {}                # kto jest teraz obok owcy (imiona dla panelu)
+        self.who = None                 # who spoke or came in last (for thoughts with a person beside)
+        self.people = {}                # who is beside the being now (names for the panel)
         self.lastOutside = time.time()
         self.lastStep = time.time()
-        self.asleep = "--serve" in sys.argv   # usługa startuje uśpiona: budzi tylko trigger
+        self.asleep = "--serve" in sys.argv   # the service starts asleep: only a trigger wakes it
         self.running = True
-        self.state = {"uczucie": "spokój", "mina": "spokoj", "walencja": 0.0, "siła": 0.0}
-        self.lastAct = ""               # akcja ostatniego kroku introspekcji
-        self.coffee = 0                 # kubki kawy (0–5): przyspieszają myślenie, Nova o nich nie wie
-        self.unfolded = []              # myśli strumienia, które jeszcze nie są w „dziś”
+        self.state = {"feeling": "calm", "face": "calm", "valence": 0.0, "strength": 0.0}
+        self.lastAct = ""               # the action of the last step of introspection
+        self.coffee = 0                 # cups of coffee (0 to 5): they make thinking faster, she does not know about them
+        self.unfolded = []              # thoughts of the stream that are not in "today" yet
 
     def tick(self):
-        """Zegar co sekundę: siła uczucia słabnie (połowa w około 2,5 minuty)."""
+        """The clock, every second: the strength of the feeling fades (half in about 2.5 minutes)."""
         with self.lock:
-            self.state["siła"] = round(self.state["siła"] * 0.9955, 4)
+            self.state["strength"] = round(self.state["strength"] * 0.9955, 4)
 
     def silence(self):
         return time.time() - self.lastOutside
@@ -146,23 +171,23 @@ CALLS = []
 EVENTS = []
 
 
-# nameless (Eliza, 20.11.2026): owca nie dostaje imienia osoby. Rozpoznanie robi harness, jak słuch: ta sama osoba ma
-# zawsze ten sam znak, a pamięć jest do niego przypięta. Model znaku nie widzi nigdy: wszystko, co do niego idzie,
-# przechodzi przez render, który zamienia znak na "someone beside you". Imię jest treścią: owca je zna, jeśli je usłyszała.
+# nameless (Eliza, 20 Nov 2026): the being is not given the name of a person. Recognition is done by the harness, like hearing:
+# the same person always has the same sign, and memory is pinned to it. The model never sees the sign: everything that goes
+# to it passes through a render that turns the sign into "someone beside you". The name is content: the being knows it if she has heard it.
 from emostack.core.options import on as _on                  # noqa: E402
 from emostack.core.processor import processor as _processor   # noqa: E402
-SIGNS_FILE = os.path.join(os.path.dirname(DB), "osoby.json")
+SIGNS_FILE = os.path.join(os.path.dirname(DB), "persons.json")
 try:
     SIGNS = json.load(open(SIGNS_FILE))
 except (OSError, ValueError):
     SIGNS = {}
-NEAR = []   # znaki osób, które są teraz obok, w kolejności pojawienia się
-NAMES_FILE = os.path.join(os.path.dirname(DB), "imiona.txt")
+NEAR = []   # signs of the persons who are beside her now, in the order they appeared
+NAMES_FILE = os.path.join(os.path.dirname(DB), "names.txt")
 
 
 def setNames(given=None):
-    """Czy owca dostaje imię osoby (Eliza, 20.11): przełącznik z panelu. True = imię jak dawniej, False = bez imion.
-    Zapisany w pliku, domyślnie z opcji nameless."""
+    """Whether the being is given the name of a person (Eliza, 20 Nov): a switch from the panel. True means the name as before,
+    False means no names. Saved in a file, by default from the option nameless."""
     global NAMELESS
     if given is None:
         try:
@@ -209,39 +234,39 @@ def renderSigns(text):
     return re.sub(r"(?m)^(\W*)someone ", lambda m: m.group(1) + "Someone ", text)
 
 
-_processor.render = renderSigns   # nic nie zmienia w tekście, w którym nie ma znaku osoby
+_processor.render = renderSigns   # changes nothing in a text that has no sign of a person
 
 
 def _vessel():
-    """Otwarte intencje w chwili decyzji: waga, ciśnienie i to, które dwie teraz do owcy docierają (do panelu przebiegu)."""
+    """Open intentions at the moment of a decision: weight, pressure, and which two reach the being now (for the panel of the stream log)."""
     try:
         i = MIND._intentions()
         now = i.now()
         rows = sorted(((i._pressure(h, now), h) for h in i.open), key=lambda x: -x[0])
         reach = [h for _, h in rows if now - h.acted >= i.feltFrom * i.frustrationSeconds][:2]
-        return [{"co": renderSigns(h.text)[:200], "dzialanie": h.action, "waga": round(h.weight, 2), "cisnienie": round(p, 2),
-                 "od_czynu": round(now - h.acted), "dociera": h in reach} for p, h in rows]
+        return [{"text": renderSigns(h.text)[:200], "action": h.action, "weight": round(h.weight, 2), "pressure": round(p, 2),
+                 "sinceAct": round(now - h.acted), "reaches": h in reach} for p, h in rows]
     except Exception:
         return []
 
 
 def log(kind, **data):
-    rec = {"t": round(time.time() - T0, 1), "krok": kind, **data}
+    rec = {"t": round(time.time() - T0, 1), "step": kind, **data}
     with open(LOG, "a") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     with P.lock:
-        EVENTS.append(dict(rec, id=(EVENTS[-1]["id"] if EVENTS else 0) + 1, stan=dict(P.state)))   # numer rośnie zawsze: po przycięciu listy nie wraca do 501, bo panel bierze cofnięcie numeru za restart i odtwarza wszystko
+        EVENTS.append(dict(rec, id=(EVENTS[-1]["id"] if EVENTS else 0) + 1, state=dict(P.state)))   # the number always grows: after the list is trimmed it does not go back to 501, because the panel takes a number that goes back for a restart and replays everything
         if len(EVENTS) > 600:
             del EVENTS[:-500]
-    shown = data.get("tekst") or data.get("mysl") or data.get("co") or ""
-    extra = {k: v for k, v in data.items() if k not in ("tekst", "mysl", "co")}
-    print(f"[{rec['t']:7.1f}] {kind:<14} {shown}  {json.dumps(extra, ensure_ascii=False) if extra else ''}", flush=True)
+    shownKey = next((key for key in ("text", "thought", "why", "what") if data.get(key)), None)
+    extra = {k: v for k, v in data.items() if k != shownKey}
+    print(f"[{rec['t']:7.1f}] {kind:<14} {data.get(shownKey, '')}  {json.dumps(extra, ensure_ascii=False) if extra else ''}", flush=True)
 
 
 def recorder(call):
-    """Każde wywołanie modelu przez silnik: z odpowiedzi wyciągamy to, co przeszło przez strumień."""
+    """Every call of the model by the engine: from the answer we take what went through the stream."""
     CALLS.append(time.time())
-    if os.environ.get("PRESENT_DUMP"):   # pełne prompty każdego wywołania do pliku, do diagnozy
+    if os.environ.get("PRESENT_DUMP"):   # the full prompts of every call to a file, for diagnosis
         with open(os.environ["PRESENT_DUMP"], "a") as f:
             f.write(json.dumps({k: call.get(k) for k in ("purpose", "system", "user", "answer", "at")}, ensure_ascii=False) + "\n")
     purpose, answer = call.get("purpose", ""), call.get("answer", "") or ""
@@ -254,62 +279,62 @@ def recorder(call):
     emo = data.get("emothought")
     if isinstance(emo, dict) and emo.get("emo_summary"):
         with P.lock:
-            P.state.update({"uczucie": str(emo["emo_summary"])[:80],
-                            "walencja": float(emo.get("valence") or 0.0)})
-        if purpose != "introspection":   # uczucie myśli idzie razem z myślą
-            log("uczucie", co=str(emo["emo_summary"]), cel=purpose)
-    if purpose == "decision" and data.get("reaction"):   # krok decyzji: rozkład modelu, matematyka, wylosowana reakcja
+            P.state.update({"feeling": str(emo["emo_summary"])[:80],
+                            "valence": float(emo.get("valence") or 0.0)})
+        if purpose != "introspection":   # the feeling of a thought goes together with the thought
+            log("feeling", what=str(emo["emo_summary"]), about=purpose)
+    if purpose == "decision" and data.get("reaction"):   # the decision step: the spread of the model, the math, the reaction drawn
         P.lastAct = "end" if data["reaction"] == "do_not_react" else data["reaction"]
-        log("decyzja", po=data.get("after", ""), wybrana=data["reaction"], opcje=data.get("options", []),
-            intencje=_vessel(),
-            model=data.get("model", {}), wynik=data.get("final", {}), skrzywienie=data.get("lean", {}),
-            habituacja=data.get("habituation", 1.0), oslabione=data.get("damp", {}), zamkniete=data.get("closed", ""), wniosla=data.get("bringsNew"),
-            prog=data.get("threshold"), podobienstwo=data.get("likeness"), podobnych=data.get("alikeLately"),
-            bodzce=[f"{k}: {str(t)[:300]}" for k, t in data.get("stimuli", [])], bez_modelu=bool(data.get("byHarness")))
+        log("decision", after=data.get("after", ""), reaction=data["reaction"], options=data.get("options", []),
+            intentions=_vessel(),
+            model=data.get("model", {}), final=data.get("final", {}), lean=data.get("lean", {}),
+            habituation=data.get("habituation", 1.0), damp=data.get("damp", {}), closed=data.get("closed", ""), bringsNew=data.get("bringsNew"),
+            threshold=data.get("threshold"), likeness=data.get("likeness"), alikeLately=data.get("alikeLately"),
+            stimuli=[f"{k}: {str(t)[:300]}" for k, t in data.get("stimuli", [])], byHarness=bool(data.get("byHarness")))
         return
     if purpose == "intention":
-        log("intencja", zdarzenie=data.get("event", ""), co=str(data.get("text", "")), dzialanie=data.get("action", ""),
-            czym=str(data.get("what", ""))[:200], waga=data.get("weight"), wiek=data.get("age"), wracala=data.get("returned"), otwartych=data.get("open"), znak=data.get("sign", ""), **({"odlozona": True} if data.get("kept") else {}),
-            **({"dotarlo": str(data["came"])[:200], "p": data.get("p")} if data.get("came") else {}),
-            **({"proba": str(data["did"])[:300], "przy": data.get("doing"), "p": data.get("p"), "prob": data.get("tries")} if data.get("did") else {}))
+        log("intention", event=data.get("event", ""), text=str(data.get("text", "")), action=data.get("action", ""),
+            what=str(data.get("what", ""))[:200], weight=data.get("weight"), age=data.get("age"), returned=data.get("returned"), open=data.get("open"), sign=data.get("sign", ""), **({"kept": True} if data.get("kept") else {}),
+            **({"came": str(data["came"])[:200], "p": data.get("p")} if data.get("came") else {}),
+            **({"did": str(data["did"])[:300], "doing": data.get("doing"), "p": data.get("p"), "tries": data.get("tries")} if data.get("did") else {}))
         return
-    if purpose == "decisionTurn":   # threads: osobne pytanie o zmianę wątku
-        log("wątek", zmiana=bool(data.get("turned")), udzial=data.get("share"), szansa=data.get("chance"), podobnych=data.get("alikeLately"),
-            **({"ku": data.get("to"), "rozklad": data.get("spread"), "co": str(data.get("what", ""))[:200]} if data.get("turned") else {}),
-            **({"wybor": data.get("chose"), "pragnien": data.get("wants"), "rozklad_pragnien": data.get("wantSpread")} if data.get("chose") is not None else {}))   # choosewant: jej własny wybór z listy pragnień
+    if purpose == "decisionTurn":   # threads: a separate question about a change of thread
+        log("thread", turned=bool(data.get("turned")), share=data.get("share"), chance=data.get("chance"), alikeLately=data.get("alikeLately"),
+            **({"to": data.get("to"), "spread": data.get("spread"), "what": str(data.get("what", ""))[:200]} if data.get("turned") else {}),
+            **({"chose": data.get("chose"), "wants": data.get("wants"), "wantSpread": data.get("wantSpread")} if data.get("chose") is not None else {}))   # choosewant: her own choice from the list of wants
         return
     if purpose == "decisionNote":
-        log("wstrzymane", co=str(data.get("why", "")), czym=str(data.get("what", "")))
+        log("heldBack", why=str(data.get("why", "")), what=str(data.get("what", "")))
         return
     if purpose == "decisionFeel":
-        log("uczucie", co=str(data.get("feeling", "")), cel=("nowe: " if "is unlike the ones before it" in str(data.get("event", "")) else "złapała się: " if str(data.get("event", "")).startswith(("You almost", "You thought")) else "spełnione: " if " It has come: " in str(data.get("event", "")) else "zegar: ") + str(data.get("event", ""))[:160], walencja=data.get("valence"), sila=data.get("intensity"))
+        log("feeling", what=str(data.get("feeling", "")), about=("new: " if "is unlike the ones before it" in str(data.get("event", "")) else "caught: " if str(data.get("event", "")).startswith(("You almost", "You thought")) else "fulfilled: " if " It has come: " in str(data.get("event", "")) else "clock: ") + str(data.get("event", ""))[:160], valence=data.get("valence"), intensity=data.get("intensity"))
         return
-    if purpose == "decisionFollow":   # jej wybór: za którym z tego, czego chce, teraz idzie (18.12.2026)
-        log("wybór pragnienia", po=data.get("after", ""), wybrane=str(data.get("chose", "")), pragnienia=data.get("wants", []),
-            wagi=data.get("weights", []), rozklad=data.get("spread", []))
+    if purpose == "decisionFollow":   # her choice: which of the things she wants she goes after now (18 Dec 2026)
+        log("wantChoice", after=data.get("after", ""), chose=str(data.get("chose", "")), wants=data.get("wants", []),
+            weights=data.get("weights", []), spread=data.get("spread", []))
         return
-    if purpose == "aim":   # streams: to, co powstało w strumieniu wewnętrznym, zanim padły słowa
-        log("zamiar", mysl=str(data.get("thought", "")), chce=str(data.get("want", "")), zrobi=str(data.get("do", "")),
-            siega_po=str(data.get("recall", "")), przywolane=data.get("pulled", []))
+    if purpose == "aim":   # streams: what came up in the inner stream before the words were said
+        log("aim", thought=str(data.get("thought", "")), want=str(data.get("want", "")), do=str(data.get("do", "")),
+            recall=str(data.get("recall", "")), pulled=data.get("pulled", []))
         return
     if purpose == "decisionIntend":
         return
     if purpose == "decisionWrite":
         if str(data.get("reaction", "")).startswith("search") and data.get("text"):
-            log("szuka" if data["reaction"] == "search_memory" else "pyta świat", co=str(data["text"])[:200])
+            log("searchesMemory" if data["reaction"] == "search_memory" else "asksWorld", what=str(data["text"])[:200])
         return
-    if purpose == "introspection" and data.get("thought") and "reaction" not in data and "create" in data:   # sama myśl
+    if purpose == "introspection" and data.get("thought") and "reaction" not in data and "create" in data:   # a thought of her own
         emo = emo if isinstance(emo, dict) else {}
         create = data.get("create") if isinstance(data.get("create"), dict) else {}
         kind = str(create.get("type") or "")
         with P.lock:
             P.unfolded.append(str(data["thought"]))
-        log("myśl", mysl=str(data["thought"]), uczucie=str(emo.get("emo_summary") or ""),
-            wniosek=str(emo.get("conclusion") or ""), sama=True, wniosla=data.get("brings_new"),
-            konstrukt=kind if kind.startswith("create_") and kind != "create_nothing" else "",
-            konstrukt_tekst=str(create.get("text") or "")[:400])
+        log("thought", thought=str(data["thought"]), feeling=str(emo.get("emo_summary") or ""),
+            conclusion=str(emo.get("conclusion") or ""), own=True, bringsNew=data.get("brings_new"),
+            construct=kind if kind.startswith("create_") and kind != "create_nothing" else "",
+            constructText=str(create.get("text") or "")[:400])
         return
-    if purpose == "introspection" and data.get("thought") and "reaction" in data:   # myśl jako reakcja
+    if purpose == "introspection" and data.get("thought") and "reaction" in data:   # a thought as a reaction
         emo = emo if isinstance(emo, dict) else {}
         reaction = str(data.get("reaction") or "")
         P.lastAct = "end" if reaction == "do_not_react" else reaction
@@ -317,44 +342,44 @@ def recorder(call):
             P.unfolded.append(str(data["thought"]))
         gain = data.get("brings_new")
         stopped = reaction == "think_about_it" and isinstance(gain, (int, float)) and gain < STREAM.minGain
-        log("myśl", mysl=str(data["thought"]), uczucie=str(emo.get("emo_summary") or ""),
-            wniosek=str(emo.get("conclusion") or ""), reakcja=reaction, czym=str(data.get("text") or "")[:600],
-            **({"wniosla": gain, "prog": STREAM.minGain, "zatrzymana": stopped} if gain is not None else {}))
+        log("thought", thought=str(data["thought"]), feeling=str(emo.get("emo_summary") or ""),
+            conclusion=str(emo.get("conclusion") or ""), reaction=reaction, what=str(data.get("text") or "")[:600],
+            **({"bringsNew": gain, "threshold": STREAM.minGain, "stopped": stopped} if gain is not None else {}))
         return
     if purpose == "introspection" and data.get("thought"):
         nxt = data.get("next") if isinstance(data.get("next"), dict) else (
             data.get("action") if isinstance(data.get("action"), dict) else {})
         follows = data.get("follows") if isinstance(data.get("follows"), dict) else {}
         with P.lock:
-            P.state.update({"uczucie": str(data.get("emo_summary") or P.state["uczucie"])[:80],
-                            "walencja": float(data.get("valence") or 0.0)})
+            P.state.update({"feeling": str(data.get("emo_summary") or P.state["feeling"])[:80],
+                            "valence": float(data.get("valence") or 0.0)})
         P.lastAct = str(nxt.get("type") or "end")
         with P.lock:
             P.unfolded.append(str(data["thought"]))
-        log("myśl", mysl=str(data["thought"]), wniosek=str(data.get("conclusion") or ""),
-            akcja=str(nxt.get("type") or "end"), czym=str(nxt.get("text") or "")[:120],
-            wynika=str(follows.get("type") or "none"), wynika_tekst=str(follows.get("text") or "")[:400])
+        log("thought", thought=str(data["thought"]), conclusion=str(data.get("conclusion") or ""),
+            action=str(nxt.get("type") or "end"), what=str(nxt.get("text") or "")[:120],
+            follows=str(follows.get("type") or "none"), followsText=str(follows.get("text") or "")[:400])
     if purpose == "reply" and isinstance(data.get("action"), dict):
         a = data["action"]
         if a.get("type") in ("search", "think") and a.get("text"):
-            log("szuka" if a["type"] == "search" else "zatrzymuje się", co=str(a["text"])[:160])
+            log("searchesMemory" if a["type"] == "search" else "pauses", what=str(a["text"])[:160])
 
 
 MIND.processor.addRecorder(recorder)
-if os.environ.get("PRESENT_FRUSTRATION"):   # liczba temperamentu: po ilu sekundach
-    MIND._intentions().frustrationSeconds = float(os.environ["PRESENT_FRUSTRATION"])   # niespełnienie robi się wyraźne
-if os.environ.get("PRESENT_STILL"):   # cisza ma własny, wolniejszy zegar (Eliza, 22.11.2026: deprywacja wtedy, gdy triggery nie przychodzą)
+if os.environ.get("PRESENT_FRUSTRATION"):   # a number of the temperament: after how many seconds
+    MIND._intentions().frustrationSeconds = float(os.environ["PRESENT_FRUSTRATION"])   # a want that is not met becomes clear
+if os.environ.get("PRESENT_STILL"):   # the silence has its own, slower clock (Eliza, 22 Nov 2026: deprivation comes when triggers do not come)
     MIND._intentions().stillSeconds = float(os.environ["PRESENT_STILL"])
-MIND._intentions().company = lambda: bool(P.people)   # company (Eliza, 22.11.2026): gdy ktoś jest obok, sama cisza nie boli
+MIND._intentions().company = lambda: bool(P.people)   # company (Eliza, 22 Nov 2026): when someone is beside her, the silence alone does not hurt
 
 
-TEMP_FILE = os.path.join(os.path.dirname(DB), "temperament.json")   # temperament tego życia: ustawiony suwakami, ma pierwszeństwo przed środowiskiem
+TEMP_FILE = os.path.join(os.path.dirname(DB), "temperament.json")   # the temperament of this life: set with sliders, it comes before the environment
 TEMP_RANGE = {"valenceBias": (-3.0, 3.0), "intensityAmplification": (0.2, 3.0), "frustrationSeconds": (5.0, 600.0),
               "stillSeconds": (30.0, 3600.0), "habituationStep": (0.05, 1.0)}
 
 
 def tempValues():
-    """Temperament jako liczby: jak odczuwa (przesunięcie, reaktywność), jak szybko niespełnienie i cisza zaczynają boleć, jak szybko nudzi się to samo."""
+    """The temperament as numbers: how she feels (shift, reactivity), how fast an unmet want and the silence start to hurt, how fast the same thing gets boring."""
     t = MIND.being(NAME).temperament
     i = MIND._intentions()
     return {"valenceBias": round(t.valenceBias, 3), "intensityAmplification": round(t.intensityAmplification, 3),
@@ -363,7 +388,7 @@ def tempValues():
 
 
 def setTemperament(values, save=True):
-    """Zmiana na żywo. Liczby wchodzą w harness od następnego kroku, nic nie jest opisywane modelowi."""
+    """A change while the service runs. The numbers enter the harness from the next step, nothing is described to the model."""
     ok = {}
     for k, (lo, hi) in TEMP_RANGE.items():
         if values.get(k) is not None:
@@ -388,42 +413,42 @@ def setTemperament(values, save=True):
 
 
 def temperament():
-    """Temperament jako liczby w harnessie (Eliza, 18.11), nigdy jako opis charakteru dla modelu. Ze środowiska:
-    PRESENT_TEMPERAMENT="walencja,reaktywność"  jak istota czuje: przesunięcie każdego uczucia i jego siła (silnik)
-    PRESENT_HABITUATION=0.4                     ile zostaje z ciągu do tego samego działania po każdym powrocie
-    PRESENT_WEIGHTS={"say_aloud": 1.0, ...}     przechył ku reakcjom w kroku decyzji (wykładnik)"""
+    """The temperament as numbers in the harness (Eliza, 18 Nov), never as a description of character for the model. From the environment:
+    PRESENT_TEMPERAMENT="valence,reactivity"    how the being feels: the shift of every feeling and its strength (engine)
+    PRESENT_HABITUATION=0.4                     how much of the pull to the same action is left after each return
+    PRESENT_WEIGHTS={"say_aloud": 1.0, ...}     the lean towards reactions in the decision step (exponent)"""
     from emostack.being.Temperament import Temperament
     if os.environ.get("PRESENT_TEMPERAMENT"):
         bias, amplification = (float(x) for x in os.environ["PRESENT_TEMPERAMENT"].split(","))
-        # the being is read anew from the store each time it is asked for, so the numbers must be kept there;
-        # set on the object alone they were lost (found 19.11.2026: the temperament had never bent a feeling)
+        # the being is read anew from the store each time it is asked for, so the numbers must be kept there.
+        # Set on the object alone they were lost (found 19 Nov 2026: the temperament had never bent a feeling)
         MIND.database.write("UPDATE beings SET valenceBias = ?, intensityAmplification = ? WHERE name = ?", (bias, amplification, NAME))
     from emostack.processes.responding.ReplyContext import ReplyContext
     MIND._intentions().temperament = MIND.being(NAME).temperament
     MIND._intentions().being = NAME
-    MIND._intentions().feltNow = lambda: P.state["siła"]   # naczynie: chcenie waży tyle, ile owca czuła, gdy powstało
-    MIND._intentions().load(os.path.join(os.path.dirname(DB), "intencje.json"))
+    MIND._intentions().feltNow = lambda: P.state["strength"]   # the vessel: a want weighs as much as the being felt when it arose
+    MIND._intentions().load(os.path.join(os.path.dirname(DB), "intentions.json"))
     wantsFromMemory()
     MIND._intentions().around = lambda: ((f"{', '.join(sign(p) for p in P.people)} is here with you, and nobody is speaking." if P.people else "Nobody is here with you.") +
                                          (f'\nThe words last said to you: "{STREAM.heardLast}"' if STREAM.heardLast else ""))
-    ReplyContext.foundInWorld = staticmethod(lambda: STREAM.foundLately())   # to, co właśnie znalazła w świecie, widzi też pisząc słowa
-    ReplyContext.ownFeelings = staticmethod(lambda: MIND._intentions().felt())   # uczucia z zegara w stanie owcy
+    ReplyContext.foundInWorld = staticmethod(lambda: STREAM.foundLately())   # what she has just found in the world she also sees while writing the words
+    ReplyContext.ownFeelings = staticmethod(lambda: MIND._intentions().felt())   # feelings from the clock in the state of the being
     if os.environ.get("PRESENT_HABITUATION"):
         MIND._intentions().habituationStep = float(os.environ["PRESENT_HABITUATION"])
         STREAM.habituationStep = float(os.environ["PRESENT_HABITUATION"])
     if os.environ.get("PRESENT_WEIGHTS"):
         MIND._deciding().weights = json.loads(os.environ["PRESENT_WEIGHTS"])
-    if os.path.exists(TEMP_FILE):   # suwaki tego życia mają pierwszeństwo przed środowiskiem
+    if os.path.exists(TEMP_FILE):   # the sliders of this life come before the environment
         try:
             setTemperament(json.load(open(TEMP_FILE)), save=False)
         except Exception as error:
-            log("błąd", co="temperament.json: " + repr(error)[:120])
+            log("error", what="temperament.json: " + repr(error)[:120])
 
-SEARX = os.environ.get("PRESENT_SEARX", "http://127.0.0.1:8888/search")   # SearXNG Elizy (susel), tylko localhost
+SEARX = os.environ.get("PRESENT_SEARX", "http://127.0.0.1:8888/search")   # Eliza's SearXNG, localhost only
 
 
 def people():
-    """Imiona osób, które u Novy były: wycinane z zapytań, żeby nie wychodziły do wyszukiwarek."""
+    """Names of the persons who have been with the being: cut out of the queries so that they do not go out to search engines."""
     try:
         names = {row[0] for row in sqlite3.connect(DB).execute("SELECT DISTINCT person FROM episodes") if row[0]}
     except sqlite3.Error:
@@ -432,7 +457,7 @@ def people():
 
 
 def webSearch(query):
-    """Szukanie w internecie (Eliza, 15.11): Nova sama decyduje, że chce coś sprawdzić w świecie."""
+    """Searching the web (Eliza, 15 Nov): the being decides herself that she wants to check something in the world."""
     q = query
     for name in people():
         stem = name[:-1] if len(name) > 3 and name[-1].lower() in "aeiouy" else name
@@ -441,8 +466,8 @@ def webSearch(query):
     if not q:
         return []
     url = SEARX + "?" + urllib.parse.urlencode({"q": q, "format": "json"})
-    found, source = [], "wyszukiwarka"
-    for attempt in range(2):   # jedyne działające źródło wyszukiwarki czasem odmawia; druga próba zwykle przechodzi
+    found, source = [], "search engine"
+    for attempt in range(2):   # the only working source of the search engine refuses at times. A second try usually goes through
         try:
             data = json.load(urllib.request.urlopen(url, timeout=20))
         except Exception:
@@ -454,13 +479,13 @@ def webSearch(query):
         time.sleep(2)
     if not found:
         found, source = wikipedia(q), "wikipedia"
-    log("szuka w internecie", co=q, znalazla=len(found), skad=source)
+    log("searchedWeb", what=q, found=len(found), source=source)
     return found
 
 
 def wikipedia(q):
-    """Drugie źródło, gdy wyszukiwarka nic nie zwróci: wstępy haseł Wikipedii (bez klucza), po polsku, potem po angielsku."""
-    for lang in ("pl", "en"):
+    """The second source, when the search engine returns nothing: the openings of Wikipedia entries (no key), in the set language first, then in English."""
+    for lang in dict.fromkeys((languageCode() or "en", "en")):
         try:
             url = f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
                 "action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": 2, "prop": "extracts",
@@ -486,9 +511,9 @@ def chat(prompt):
 
 
 def face():
-    """Mina z uczucia, które silnik ostatnio zapisał (jak w owcy: model wybiera jedną z twarzy)."""
+    """The face from the feeling that the engine recorded last (the model picks one of the faces)."""
     if os.environ.get("PRESENT_KEY_FILE"):
-        return   # mina jest dla panelu owcy; w życiach próbnych na modelu przez API jej nie liczymy
+        return   # the face is for the panel of the being. In trial lives on a model through an API we do not work it out
     being = MIND.being(NAME)
     found = MIND.assemblyFor(being).hippocampus.mostRecentlyFelt(1)
     if not found:
@@ -497,21 +522,21 @@ def face():
     prompt = (f"A being feels this right now.\nFeeling: {r.feeling}\nConclusion: {r.conclusion}\n"
               f"Valence (-1 to 1): {r.valence:.2f}. Intensity (0 to 1): {r.intensity:.2f}.\n\n"
               f"Which facial expression shows it best? Choose one id: {', '.join(FACES)}.\nAnswer with the id only.")
-    mina = "spokoj"
+    chosen = "calm"
     try:
         answer = chat(prompt).strip().lower()
-        mina = next((f for f in sorted(FACES, key=len, reverse=True) if f in answer), mina)
+        chosen = next((f for f in sorted(FACES, key=len, reverse=True) if f in answer), chosen)
     except Exception as error:
-        log("błąd", co="mina: " + repr(error)[:120])
+        log("error", what="face: " + repr(error)[:120])
     with P.lock:
-        P.state.update({"mina": mina, "siła": round(float(r.intensity), 2), "walencja": round(float(r.valence), 2)})
-    log("mina", co=mina)
+        P.state.update({"face": chosen, "strength": round(float(r.intensity), 2), "valence": round(float(r.valence), 2)})
+    log("face", what=chosen)
 
 
-# ---------- kroki strumienia ----------
+# ---------- steps of the stream ----------
 
 def named(text):
-    """Znak osoby z powrotem na imię, do przebiegu i panelu. Owca imienia nie widzi."""
+    """The sign of a person back to the name, for the stream log and the panel. The being does not see the name."""
     if not isinstance(text, str) or "@p" not in text:
         return text
     back = {mark: who for who, mark in SIGNS.items()}
@@ -519,20 +544,20 @@ def named(text):
 
 
 def said(text, to):
-    """Słowa owcy wychodzą na zewnątrz. Czy wolno je powiedzieć i czego od nich chciała, rozstrzyga strumień."""
-    log("MÓWI", tekst=text, do=named(to) or P.who)
+    """The words of the being go out. Whether they may be said and what she wanted from them is settled by the stream."""
+    log("says", text=text, to=named(to) or P.who)
 
 
 def told(kind, **data):
-    """Strumień mówi usłudze, co się właśnie stało: wpis do przebiegu, a przy uczuciu także stan dla panelu."""
-    if kind == "postrzega" and data.get("uczucie"):
+    """The stream tells the service what has just happened: a record for the stream log, and with a feeling also the state for the panel."""
+    if kind == "perceives" and data.get("feeling"):
         with P.lock:
-            P.state.update({"uczucie": str(data["uczucie"])[:80], "walencja": data.get("walencja", 0.0), "siła": data.get("sila", 0.0)})
+            P.state.update({"feeling": str(data["feeling"])[:80], "valence": data.get("valence", 0.0), "strength": data.get("intensity", 0.0)})
     log(kind, **{key: named(value) for key, value in data.items()})
 
 
 def beside(person, there):
-    """Ktoś jest od teraz obok owcy albo już nie: znak do renderu promptów i imię dla panelu."""
+    """Someone is beside the being from now on, or no longer: the sign for the render of prompts and the name for the panel."""
     who = named(person)
     with P.lock:
         if there and person not in NEAR:
@@ -549,18 +574,18 @@ def nightNow():
     try:
         night()
     except Exception as error:
-        log("błąd", co="noc: " + repr(error)[:300])
+        log("error", what="night: " + repr(error)[:300])
 
 
 STREAM.say, STREAM.tell, STREAM.rest, STREAM.onNear, STREAM.night = said, told, pause, beside, nightNow
 
 
-NIGHT_FILE = os.path.join(os.path.dirname(DB), "ostatnia_noc.txt")
-ASLEEP_FILE = os.path.join(os.path.dirname(DB), "zasnela.txt")
+NIGHT_FILE = os.path.join(os.path.dirname(DB), "last_night.txt")
+ASLEEP_FILE = os.path.join(os.path.dirname(DB), "asleep.txt")
 
 
 def slept():
-    """Ile spała: od zapisu zaśnięcia, a gdy go nie ma, od ostatniej nocy."""
+    """How long she slept: from the record of falling asleep, and when there is none, from the last night."""
     since = time.time()
     for path in (ASLEEP_FILE, NIGHT_FILE):
         try:
@@ -581,7 +606,7 @@ AWAKE_WORD = "own_word" if _on("conceptsawake") else "about" if _on("conceptsabo
 
 
 def wordCame(record, step, now):
-    """Pojęcia na jawie (Eliza, 22.11.2026): własne słowo pada w myśli, harness je trzyma i wiąże z zapisem. Sen tylko sprząta."""
+    """Concepts while awake (Eliza, 22 Nov 2026): her own word comes in a thought, the harness holds it and links it with the record. Sleep only tidies up."""
     word = getattr(step, "ownWord", "")
     if not word:
         return
@@ -591,22 +616,22 @@ def wordCame(record, step, now):
         step.contentFrom = 3
         done = step.awake(record, word, now)
         for top in done["named"]:
-            log("pojęcie", zdarzenie="nazwała", co=top)
+            log("concept", event="named", what=top)
         for top in done["became"]:
-            log("pojęcie", zdarzenie="powstało", co=top)
+            log("concept", event="formed", what=top)
         for top, content in done["written"].items():
-            log("pojęcie", zdarzenie="wie", co=top, tresc=content)
+            log("concept", event="knows", what=top, content=content)
     except Exception as error:
-        log("błąd", co="pojęcia na jawie: " + repr(error)[:300])
+        log("error", what="concepts while awake: " + repr(error)[:300])
 
 
 def knownNow(present=None):
-    """Pojęcia na jawie, wersja najprostsza (deskorolka): wszystko, co wie, stoi w teraźniejszości. Bez doboru po powiązaniach."""
+    """Concepts while awake, the simplest version (the skateboard): everything she knows stands in the present. No choosing by links."""
     try:
         from emostack.containers.conceptRepository import conceptRepository
         repository = conceptRepository(MIND.database)
         known = [c for c in repository.all(MIND.being(NAME).id) if c["state"] == "concept" and c["content"]]
-        if _on("conceptslinked") and present is not None:   # pojęcie wraca razem z zapisami, na których stoi (propozycja Claude, 22.11.2026)
+        if _on("conceptslinked") and present is not None:   # a concept comes back together with the records it stands on (proposed by Claude, 22 Nov 2026)
             known = [c for c in known if present & set(repository.links(c["id"]))]
         return [(c["top"], c["content"]) for c in known]
     except Exception:
@@ -625,15 +650,15 @@ if _on("concepts") and AWAKE_WORD:
     type(STREAM).onMoment = staticmethod(lambda record, word, at: wordCame(record, type("w", (), {"ownWord": word})(), at))
 
 
-# ---------- bodziec wzrokowy (opcja vision, Eliza 22.11.2026) ----------
-IMAGES = os.path.join(os.path.dirname(DB), "obrazy")
+# ---------- the sight stimulus (option vision, Eliza 22 Nov 2026) ----------
+IMAGES = os.path.join(os.path.dirname(DB), "images")
 SIGHT = {"until": 0.0, "url": "", "file": "", "kind": "sight"}
-IMAGE_PX = int(os.environ.get("PRESENT_IMAGE_PX", "384"))   # dłuższy bok obrazu w pikselach
-SIGHT_SECONDS = float(os.environ.get("PRESENT_SIGHT_SECONDS", "120"))   # tyle czasu obraz jest w jej polu widzenia
+IMAGE_PX = int(os.environ.get("PRESENT_IMAGE_PX", "384"))   # the longer side of the image in pixels
+SIGHT_SECONDS = float(os.environ.get("PRESENT_SIGHT_SECONDS", "120"))   # for this long the image is in her field of view
 
 
 def depriv():
-    """Poziom deprywacji, który napędza sygnał ciszy: czuty (po resetach od bodźców i osłabieniu własnymi czynami), prawdziwy i próg, od którego zaczyna boleć."""
+    """The level of deprivation that drives the signal of silence: felt (after the resets from stimuli and the easing by her own acts), real, and the threshold from which it starts to hurt."""
     try:
         i = MIND._intentions()
         felt, real = i._still(i.now())
@@ -647,26 +672,26 @@ def sightActive():
 
 
 def sightKind():
-    """Co jest w polu widzenia: "sight" (to, co ma przed sobą) albo "shown" (to, co ktoś jej pokazał); pusty, gdy nic."""
+    """What is in the field of view: "sight" (what she has in front of her) or "shown" (what someone showed her). Empty when there is nothing."""
     return SIGHT["kind"] if sightActive() else ""
 
 
 def takeImage(dataUrl, store=True, kind="sight"):
-    """Obraz z panelu (zdjęcie z pliku albo z aparatu): zmniejszony, zapisany obok bazy i wstawiony w pole widzenia."""
+    """An image from the panel (a photo from a file or from the camera): made smaller, saved next to the database and put in the field of view."""
     from PIL import Image, ImageOps
-    Image.MAX_IMAGE_PIXELS = 4_000_000   # nic dużego nie jest dekodowane
+    Image.MAX_IMAGE_PIXELS = 4_000_000   # nothing large is decoded
     raw = base64.b64decode(dataUrl.split(",", 1)[1])
     image = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
-    image.thumbnail((IMAGE_PX, IMAGE_PX))   # mały obraz (Eliza, 22.11.2026): nie pełna rozdzielczość
+    image.thumbnail((IMAGE_PX, IMAGE_PX))   # a small image (Eliza, 22 Nov 2026): not the full resolution
     buffer = io.BytesIO()
     image.save(buffer, "JPEG", quality=82)
     data = buffer.getvalue()
     name = f"{int(time.time() * 1000)}.jpg"
-    if store:   # scena bez zmian (ciągły aparat) odświeża tylko wzrok: nie jest zapisywana i nie jest bodźcem
+    if store:   # a scene with no change (continuous camera) only refreshes the sight: it is not saved and it is not a stimulus
         os.makedirs(IMAGES, exist_ok=True)
         with open(os.path.join(IMAGES, name), "wb") as f:
             f.write(data)
-        for gone in sorted(os.listdir(IMAGES))[:-150]:   # ciągły aparat daje zdjęcie co minutę: zostaje tylko ostatnie 150
+        for gone in sorted(os.listdir(IMAGES))[:-150]:   # the continuous camera gives a photo every minute: only the last 150 stay
             try:
                 os.remove(os.path.join(IMAGES, gone))
             except OSError:
@@ -683,18 +708,18 @@ if _on("vision"):
 
 
 def conceptsNow():
-    """Pojęcia do panelu: szczyt, treść, historia treści, liczba powiązanych zapisów. Tylko odczyt."""
+    """Concepts for the panel: top, content, history of the content, number of linked records. Read only."""
     from emostack.containers.conceptRepository import conceptRepository
     repository, being = conceptRepository(MIND.database), MIND.being(NAME)
-    return [{"szczyt": c["top"], "stan": c["state"], "formy": c["forms"], "nocy": c["nights"], "tresc": c["content"],
-             "zapisy": len(repository.links(c["id"])), "historia": [{"tresc": text, "zapisy": rests} for _, text, rests in repository.contents(c["id"])]}
+    return [{"top": c["top"], "state": c["state"], "forms": c["forms"], "nights": c["nights"], "content": c["content"],
+             "records": len(repository.links(c["id"])), "history": [{"content": text, "records": rests} for _, text, rests in repository.contents(c["id"])]}
             for c in repository.all(being.id)]
 
 
 def night():
-    """Noc silnika po uśpieniu (Eliza, 15.11): konsolidacja tego, co zapisało się od ostatniej nocy, zapominanie
-    zbyt słabych zapisów, przesunięcie dni (dziś staje się wczoraj). Myśli strumienia, które nic nie znaczyły,
-    znikają we śnie; silne i konstrukty zostają."""
+    """The night of the engine after falling asleep (Eliza, 15 Nov): consolidation of what was recorded since the last night,
+    forgetting of records that are too weak, the shift of days (today becomes yesterday). Thoughts of the stream that
+    meant nothing vanish in sleep. Strong ones and constructs stay."""
     t = time.time()
     try:
         since = float(open(NIGHT_FILE).read().strip())
@@ -703,19 +728,19 @@ def night():
     being = MIND.being(NAME)
     mind = MIND.assemblyFor(being)
     step = conceptStep(being, mind) if _on("concepts") else None
-    if step is not None and not AWAKE_WORD:   # pojęcia (Eliza, 21.11.2026): powstają we śnie, z tego, co przeżyła od ostatniego snu, przed składaniem dnia
+    if step is not None and not AWAKE_WORD:   # concepts (Eliza, 21 Nov 2026): they form in sleep, from what she has been through since the last sleep, before the day is folded
         try:
             done = step.night(since)
             for word in done["named"]:
-                log("pojęcie", zdarzenie="nazwała", co=word)
+                log("concept", event="named", what=word)
             for word in done["became"]:
-                log("pojęcie", zdarzenie="powstało", co=word)
+                log("concept", event="formed", what=word)
             for word, into in done.get("joined", []):
-                log("pojęcie", zdarzenie="dołączyła", co=word, do=into)
+                log("concept", event="joined", what=word, to=into)
             for top, count in done["linked"].items():
-                log("pojęcie", zdarzenie="powiązała" if top not in done["written"] else "wie", co=top, zapisy=count, tresc=done["written"].get(top, ""))
+                log("concept", event="linked" if top not in done["written"] else "knows", what=top, records=count, content=done["written"].get(top, ""))
         except Exception as error:
-            log("błąd", co="pojęcia: " + repr(error)[:300])
+            log("error", what="concepts: " + repr(error)[:300])
     absorbed = mind.sleep().consolidate(being, since)
     forgotten = len(mind.sleep().forget())
     if step is not None:
@@ -723,20 +748,20 @@ def night():
     mind.lastDays().night()
     with open(NIGHT_FILE, "w") as f:
         f.write(str(t))
-    log("noc", co=f"połączone {absorbed}, zapomniane {forgotten}", czas=round(time.time() - t, 1))
+    log("night", joined=absorbed, forgotten=forgotten, seconds=round(time.time() - t, 1))
 
 
-FOLD_AT = 2 * MIND.parameters["focusSize"]   # tyle myśli mieści uwaga, zanim zacznie je gubić
+FOLD_AT = 2 * MIND.parameters["focusSize"]   # this many thoughts fit in attention before it starts to lose them
 
 
 def foldStream():
-    """Składanie z uwagi (Eliza, 15.11): myśli z ciszy nie należą do żadnej rozmowy, więc nie składają się do
-    „dziś” po wyjściu gościa. Gdy zapełnią uwagę, składają się do „dziś” w ostatnich dniach, tak jak silnik
-    składa koniec rozmowy. Samoistnie, z pojemności uwagi, nie z zegara."""
+    """Folding from attention (Eliza, 15 Nov): thoughts from the silence do not belong to any conversation, so they are not
+    folded into "today" when the guest leaves. When they fill attention, they are folded into "today" in the last days, the
+    same way the engine folds the end of a conversation. It happens by itself, from the capacity of attention, not from the clock."""
     with P.lock:
         if len(P.unfolded) < FOLD_AT:
             return
-        events, P.unfolded = ["Myślałam: " + t for t in P.unfolded], []
+        events, P.unfolded = [PHRASES["thought"] + t for t in P.unfolded], []
     days = MIND.assemblyFor(MIND.being(NAME)).lastDays()
     if days is None or not days.enabled:
         return
@@ -746,12 +771,12 @@ def foldStream():
     if text:
         current.today = text
         days.repository.save(days.being.id, current)
-    log("składanie", co=f"{len(events)} myśli do „dziś”", czas=round(time.time() - t, 1))
+    log("folding", thoughts=len(events), seconds=round(time.time() - t, 1))
 
 
 def stream():
-    """Wątek owcy. W spoczynku nic się nie dzieje: owca tylko trzyma to, co ma. Obieg rusza dopiero wtedy, gdy coś do niej
-    dotarło, z zewnątrz albo z wewnątrz (Eliza, 19.12.2026)."""
+    """The thread of the being. At rest nothing happens: the being only holds what she has. A run starts only when something
+    has reached her, from outside or from inside (Eliza, 19 Dec 2026)."""
     failed = 0
     while P.running:
         try:
@@ -759,13 +784,13 @@ def stream():
             failed = 0
         except Exception as error:
             failed += 1
-            log("błąd", co=repr(error)[:300], slad=traceback.format_exc()[-1500:])
-            time.sleep(min(60, 2 * failed))   # gdy model nie odpowiada, kolejne próby są coraz rzadsze
+            log("error", what=repr(error)[:300], trace=traceback.format_exc()[-1500:])
+            time.sleep(min(60, 2 * failed))   # when the model does not answer, the next tries come more and more rarely
             continue
         if not ran:
             time.sleep(0.2)
             continue
-        if not STREAM.echo:   # ciąg jej własnych czynów się skończył: mina i składanie myśli do „dziś”
+        if not STREAM.echo:   # the chain of her own acts has ended: the face, and folding the thoughts into "today"
             face()
             if not STREAM.inbox:
                 foldStream()
@@ -786,55 +811,55 @@ def senses(lines):
 
 
 def sense(line, speech=False, person=None):
-    """Zmysły: słowa i zdarzenia dochodzą w każdej chwili i czekają, aż owca je weźmie. Każde jest bodźcem tej samej klasy.
-    False = koniec. speech=True: to są słowa gościa, nawet gdy zaczynają się od ukośnika."""
+    """The senses: words and events arrive at any moment and wait until the being takes them. Each one is a stimulus of the same class.
+    False means the end. speech=True: these are the words of a guest, even when they start with a slash."""
     line = line.strip()
     if not line:
         return True
     now = MIND.time.now()
     with P.lock:
-        if not speech and line.startswith("/wejdz"):
-            P.who = line[6:].strip() or "Gość"
+        if not speech and line.startswith("/enter"):
+            P.who = line[6:].strip() or PHRASES["guest"]
             STREAM.sense(Arrival(now, sign(P.who)))
-            log("obecność", co=f"Wchodzi {P.who}.")   # bodziec widoczny w przebiegu od razu, jak słowa
+            log("presence", who=P.who, arrived=True)   # the stimulus is seen in the stream log at once, like words
             P.lastOutside = time.time()
-        elif not speech and line == "/wyjdz":
+        elif not speech and line == "/leave":
             who = person or P.who
             if who:
                 STREAM.sense(Departure(now, sign(who)))
-                log("obecność", co=f"{who} wychodzi.")
+                log("presence", who=who, arrived=False)
                 if P.who == who:
                     P.who = next((p for p in P.people if p != who), None)
                 P.lastOutside = time.time()
-        elif not speech and line == "/spij":
+        elif not speech and line == "/sleep":
             if not P.asleep:
                 P.asleep = True
                 with open(ASLEEP_FILE, "w") as f:
                     f.write(str(time.time()))
                 STREAM.sense(FallingAsleep(now))
-                log("zasypia")
-        elif not speech and line == "/obudz":
+                log("fallsAsleep")
+        elif not speech and line == "/wake":
             if P.asleep:
                 P.asleep = False
                 STREAM.sense(Waking(now, slept()))
-                log("budzi się")
-        elif not speech and line == "/koniec":
+                log("wakes")
+        elif not speech and line == "/quit":
             return False
         elif P.asleep:
-            log("śpi, nie słyszy", co=line)
+            log("asleep", what=line)
         elif person or P.who:
             P.who = person or P.who
             STREAM.sense(Words(now, sign(P.who), line))
             P.lastOutside = time.time()
-            log("słyszy", co=line, od=P.who)
+            log("hears", what=line, **{"from": P.who})
         else:
-            log("nikogo nie ma", co=line)
+            log("nobodyHere", what=line)
     return True
 
 
 class H(BaseHTTPRequestHandler):
-    """Usługa dla strony owcy. GET /events?after=N, GET /state; POST /enter {person}, /hear {words}, /leave,
-    /sleep, /wake. Strona pyta /events co chwilę: myśli, mowa i stan przychodzą same, nie jako odpowiedź."""
+    """The service for the page of the being. GET /events?after=N, GET /state. POST /enter {person}, /hear {words}, /leave,
+    /sleep, /wake. The page asks /events every moment: thoughts, speech and state come by themselves, not as an answer."""
     def log_message(self, *a):
         pass
 
@@ -848,7 +873,7 @@ class H(BaseHTTPRequestHandler):
 
     def status(self):
         with P.lock:
-            return {"who": P.who, "people": list(P.people), "coffee": P.coffee, "language": promptTemplate.language, "nameless": NAMELESS, "asleep": P.asleep, "stan": dict(P.state), "cisza": int(P.silence()),
+            return {"who": P.who, "people": list(P.people), "coffee": P.coffee, "language": promptTemplate.language, "nameless": NAMELESS, "asleep": P.asleep, "state": dict(P.state), "silence": int(P.silence()),
                     "last": EVENTS[-1]["id"] if EVENTS else 0, "t": round(time.time() - T0, 1), "dep": depriv()}
 
     def do_GET(self):
@@ -865,7 +890,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, dict(tempValues(), ranges=TEMP_RANGE))
         if path == "/concepts":
             return self.send(200, {"concepts": conceptsNow()})
-        if path == "/obraz":
+        if path == "/picture":
             name = re.sub(r"[^0-9.jpg]", "", urllib.parse.parse_qs(query).get("name", [""])[0])
             try:
                 with open(os.path.join(IMAGES, name), "rb") as f:
@@ -876,7 +901,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length", "0") or 0)
-        if self.path == "/image" and n > 400_000:   # duże zdjęcia nie są przyjmowane (Eliza, 22.11.2026): przeglądarka wysyła obraz już zmniejszony, kilkadziesiąt KB
+        if self.path == "/image" and n > 400_000:   # large photos are not accepted (Eliza, 22 Nov 2026): the browser sends the image already made smaller, a few dozen KB
             return self.send(413, {"error": "too large"})
         try:
             data = json.loads(self.rfile.read(min(n, 400_000 if self.path == "/image" else 8000)) or b"{}")
@@ -885,40 +910,40 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/coffee":
             with P.lock:
                 P.coffee = max(0, min(5, int(data.get("cups") or 0)))
-                STREAM.restUntil = min(STREAM.restUntil, MIND.time.now() + pause())   # sygnał z ciała wraca szybciej
-            log("kawa", co=f"{P.coffee} kubki")
+                STREAM.restUntil = min(STREAM.restUntil, MIND.time.now() + pause())   # the signal from the body comes back sooner
+            log("coffee", cups=P.coffee)
             return self.send(200, self.status())
         if self.path == "/temperament":
             vals = setTemperament(data)
-            log("temperament", co=", ".join(f"{k} {v}" for k, v in vals.items() if v is not None))
+            log("temperament", what=", ".join(f"{k} {v}" for k, v in vals.items() if v is not None))
             return self.send(200, dict(vals, ranges=TEMP_RANGE))
         if self.path == "/names":
-            log("imiona", co="owca dostaje imię osoby" if setNames(bool(data.get("given"))) else "bez imion: owca wie tylko, że ktoś jest obok")
+            log("names", given=setNames(bool(data.get("given"))))
             return self.send(200, self.status())
         if self.path == "/language":
-            log("język", co=setLanguage(str(data.get("language") or "")) or "(wyłączony: każdy prompt po swojemu)")
+            log("language", what=setLanguage(str(data.get("language") or "")) or "(off: every prompt follows its own rule)")
             return self.send(200, self.status())
-        if self.path == "/image":   # bodziec wzrokowy (Eliza, 22.11.2026): obraz pojawia się w polu widzenia na kilka minut
+        if self.path == "/image":   # the sight stimulus (Eliza, 22 Nov 2026): the image appears in the field of view for a few minutes
             if not _on("vision"):
-                log("obraz", odrzucony="obraz nie dotarł: opcja vision jest wyłączona (model na karcie nie ma modułu widzenia)")
+                log("image", rejected="the image did not arrive: the option vision is off (the model on the card has no vision module)")
                 return self.send(404, {"error": "vision off"})
             if P.asleep:
-                log("obraz", odrzucony="obraz nie dotarł: owca śpi")
+                log("image", rejected="the image did not arrive: the being is asleep")
                 return self.send(409, {"error": "asleep"})
-            same = bool(data.get("same"))   # scena bez zmian: wzrok trwa, ale to nie jest nowy bodziec
-            person = re.sub(r"\s+", " ", str(data.get("person") or "")).strip()[:40]   # kto pokazuje: panel zna rozmówcę, nawet gdy usługa jeszcze o nim nie wie
-            how = "shown" if data.get("kind") == "shown" and (P.people or person) else "sight"   # pokazane w rozmowie czy widziane samo
+            same = bool(data.get("same"))   # a scene with no change: the sight goes on, but this is not a new stimulus
+            person = re.sub(r"\s+", " ", str(data.get("person") or "")).strip()[:40]   # who is showing: the panel knows the speaker even when the service does not know about this person yet
+            how = "shown" if data.get("kind") == "shown" and (P.people or person) else "sight"   # shown in a conversation or seen by itself
             try:
                 name = takeImage(str(data.get("image") or ""), store=not same, kind=how)
             except Exception as error:
                 return self.send(400, {"error": "image: " + repr(error)[:120]})
             if not same:
                 if how == "shown" and person and person not in P.people:
-                    sense("/wejdz " + person, person=person)   # ten, kto pokazuje, jest obok: najpierw wejście, potem pokazanie
-                log("obraz", plik=name, sekund=SIGHT_SECONDS, jak=how)
+                    sense("/enter " + person, person=person)   # the one who shows is beside her: first the arrival, then the showing
+                log("image", file=name, seconds=SIGHT_SECONDS, how=how)
                 STREAM.sense(Sight(MIND.time.now(), sign(person or P.who) if how == "shown" else "", how == "shown"))
             return self.send(200, self.status())
-        if self.path == "/advance":   # szybkie testy: tyle sekund życia może teraz minąć bez czekania
+        if self.path == "/advance":   # fast tests: this many seconds of the life can pass now without waiting
             time.until = time.time() + float(data.get("seconds", 0))
             return self.send(200, {"until": time.until, "now": time.time(), "fast": time.fast})
         if self.path == "/hear":
@@ -927,8 +952,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(400, {"error": "empty"})
             sense(words, speech=True, person=str(data.get("person") or "").strip()[:40] or None)
             return self.send(200, self.status())
-        line = {"/enter": "/wejdz " + re.sub(r"\s+", " ", str(data.get("person") or "")).strip()[:40],
-                "/leave": "/wyjdz", "/sleep": "/spij", "/wake": "/obudz"}.get(self.path)
+        line = {"/enter": "/enter " + re.sub(r"\s+", " ", str(data.get("person") or "")).strip()[:40],
+                "/leave": "/leave", "/sleep": "/sleep", "/wake": "/wake"}.get(self.path)
         if line is None:
             return self.send(404, {"error": "not found"})
         sense(line, person=str(data.get("person") or "").strip()[:40] or None)
@@ -936,25 +961,26 @@ class H(BaseHTTPRequestHandler):
 
 
 def birth():
-    """Nowa istota dostaje zapisy z narodziny.json (te same co owca: imię, rodzaj żeński, polski)."""
+    """A new being gets the records from the birth file: birth.json, or its version for the set language."""
     if MIND.beings.named(NAME) is not None:
         return
-    seeds = json.load(open(os.path.join(HERE, os.environ.get("PRESENT_BIRTH", "narodziny.json")), encoding="utf-8"))["seeds"]
+    path = languageFile(os.path.join(HERE, os.environ.get("PRESENT_BIRTH", "birth.json")))
+    seeds = json.load(open(path, encoding="utf-8"))["seeds"]
     for seed in seeds:
         MIND.remember(NAME, seed["event"], seed["feeling"], seed["conclusion"], seed["valence"], seed["intensity"],
                       seed.get("ageHours", 0))
-    log("narodziny", co=f"{len(seeds)} zapisy z {os.environ.get('PRESENT_BIRTH', 'narodziny.json')}")
+    log("birth", records=len(seeds), file=os.path.basename(path))
 
 
 def loadMemories():
-    """Pamięć dodana w panelu (Eliza, 28.11.2026): zapisy z kolejki tego życia wchodzą tą samą drogą co zapisy narodzin,
-    czyli jako dane istocie, nieskładane we śnie i niezapominane. Wczytana kolejka zostaje obok jako ślad."""
-    queue = os.path.join(os.path.dirname(DB), "pamiec_kolejka.jsonl")
+    """Memory added in the panel (Eliza, 28 Nov 2026): records from the queue of this life come in the same way as the birth
+    records, that is, as given to the being, not folded in sleep and not forgotten. The loaded queue stays next to it as a trace."""
+    queue = os.path.join(os.path.dirname(DB), "memory_queue.jsonl")
     if not os.path.isfile(queue):
         return
     import datetime
-    taken = os.path.join(os.path.dirname(DB), "pamiec_wczytane_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S") + ".jsonl")
-    os.replace(queue, taken)   # najpierw zabrać kolejkę: gdyby coś przerwało wczytywanie, te same zapisy nie wejdą drugi raz
+    taken = os.path.join(os.path.dirname(DB), "memory_loaded_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S") + ".jsonl")
+    os.replace(queue, taken)   # take the queue first: if something breaks the loading, the same records will not come in a second time
     done = 0
     for line in open(taken, encoding="utf-8"):
         try:
@@ -963,17 +989,17 @@ def loadMemories():
                           float(m.get("intensity", 0.5)), float(m.get("ageHours", 0.0)))
             done += 1
         except Exception as error:
-            log("błąd", co="pamięć z kolejki: " + repr(error)[:120])
-    log("pamięć", co=f"{done} zapisów wczytanych z panelu")
+            log("error", what="memory from the queue: " + repr(error)[:120])
+    log("memory", records=done)
 
 
 def wantsFromMemory():
-    """wants (Eliza, 28.11.2026): to, czego istocie dano chcieć (zapisy narodzin i pamięć wczytana w panelu), staje się otwartym
-    pragnieniem trzymanym przez harness. Każdy dany zapis jest przejrzany raz: jeden token rozstrzyga, czy jest w nim pragnienie."""
+    """wants (Eliza, 28 Nov 2026): what the being was given to want (birth records and memory loaded in the panel) becomes an open
+    want held by the harness. Each given record is looked at once: one token settles whether there is a want in it."""
     if not _on("wants"):
         return
     import sqlite3
-    seenPath = os.path.join(os.path.dirname(DB), "pragnienia_przejrzane.json")
+    seenPath = os.path.join(os.path.dirname(DB), "wants_reviewed.json")
     try:
         seen = set(json.load(open(seenPath)))
     except (OSError, ValueError):
@@ -981,7 +1007,7 @@ def wantsFromMemory():
     try:
         rows = sqlite3.connect(DB).execute("select id, conclusion, intensity from records where origin = 'given' order by happenedAt").fetchall()
     except Exception as error:
-        return log("błąd", co="pragnienia z pamięci: " + repr(error)[:120])
+        return log("error", what="wants from memory: " + repr(error)[:120])
     fresh, found = [r for r in rows if r[0] not in seen], 0
     for rid, text, intensity in fresh:
         seen.add(rid)
@@ -991,25 +1017,25 @@ def wantsFromMemory():
                 MIND._intentions().want(NAME, got[0], got[1], weight=float(intensity or 0.5), source=text, given=True)
                 found += 1
         except Exception as error:
-            log("błąd", co="pragnienie z zapisu: " + repr(error)[:120])
+            log("error", what="want from a record: " + repr(error)[:120])
     if fresh:
         json.dump(sorted(seen), open(seenPath, "w"))
-        log("pragnienia", co=f"{found} pragnień rozpoznanych w {len(fresh)} danych zapisach")
+        log("wants", found=found, records=len(fresh))
 
 
 if __name__ == "__main__":
     birth()
     loadMemories()
     temperament()
-    log("start", model=BASE, nazwa=MODEL_NAME, baza=DB)
+    log("start", model=BASE, modelName=MODEL_NAME, database=DB)
     threading.Thread(target=clock, daemon=True).start()
-    worker = threading.Thread(target=stream, daemon=True, name="strumien")
+    worker = threading.Thread(target=stream, daemon=True, name="stream")
     worker.start()
     if "--serve" in sys.argv:
-        log("usługa", port=PORT)
+        log("service", port=PORT)
         ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
     senses(sys.stdin)
     worker.join(timeout=120)
     minutes = (time.time() - T0) / 60
-    log("koniec", wywolania=len(CALLS), na_minute=round(len(CALLS) / max(minutes, 0.01), 1))
+    log("end", calls=len(CALLS), perMinute=round(len(CALLS) / max(minutes, 0.01), 1))
     MIND.close()

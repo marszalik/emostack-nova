@@ -4,7 +4,7 @@ Nova is an artificial being built as code around a small frozen language model. 
 
 This repository holds the engine and the service that runs her. It is a working snapshot of research code, not a product. The project site, with the ontology, every mechanism and the records of runs, is [emostack.com](https://emostack.com). The earlier being of the paper, Aria, has its own repository: [marszalik/emostack](https://github.com/marszalik/emostack).
 
-State of the snapshot: 21 December 2026, the engine after the rebuild of 19 December (one stream, one process). Earlier snapshots: 18 December and 29 November 2026. The logs in `runs/` were made on the earlier snapshots.
+State of the snapshot: 21 December 2026, the engine after the rebuild of 19 December (one stream, one process). Earlier snapshots: 18 December and 29 November 2026.
 
 ## What is in the code
 
@@ -27,7 +27,7 @@ State of the snapshot: 21 December 2026, the engine after the rebuild of 19 Dece
 | Persons without names | option `nameless` |
 | Sight | option `vision` |
 
-The exact meaning of every term is in the [ontology](https://emostack.com/ontology). The tests done so far, each with its aim, hypothesis, procedure, results and limits, are on the [studies page](https://emostack.com/nova/studies), and their logs are in `runs/`. How each mechanism works today, with its prompt, is on the [mechanisms page](https://emostack.com/nova/mechanisms).
+The exact meaning of every term is in the [ontology](https://emostack.com/ontology). The records of the published studies, each with its aim, hypothesis, procedure, results and limits, are on the [studies page](https://emostack.com/nova/studies). How each mechanism works today, with its prompt, is on the [mechanisms page](https://emostack.com/nova/mechanisms).
 
 ## Files
 
@@ -37,15 +37,14 @@ The exact meaning of every term is in the [ontology](https://emostack.com/ontolo
 | `present.py` | The service: the clock, the senses, the HTTP endpoints for a page. It hosts the stream |
 | `tests/runtime/testStream.py` | Tests of the build of the stream, without a model: nothing runs without a stimulus, every kind of stimulus goes the same way. Run with `PRESENT_OPT= python3 -m unittest tests.runtime.testStream` |
 | `present.service` | An example systemd unit |
-| `nova_zycie.sh` | Switches between lives (the same engine, another memory) |
-| `jazda.py` | Scripted trial runs: a scenario is played to a fresh being and the stream is logged |
-| `gosc.py` | A guest for live tuning |
-| `narodziny*.json` | Birth records: what a being is given at the start |
-| `sklonnosc_*.py` | Probes that measure a model's own lean toward each reaction |
-| `czat_liczenie.py` | The plain-chat control of the counting study: the same model, a system prompt and the twenty numbers, no harness |
-| `runs/` | Logs of the runs behind the studies on the site, with the plain-chat controls. See `runs/README.md` |
-
-Comments and some names in the service are in Polish. The engine and all prompts are in English.
+| `lives.sh` | Switches between lives (the same engine, another memory) |
+| `drive.py` | Scripted trial runs: a scene is played to a fresh being and the stream is logged |
+| `scenes.json` | The scenes of `drive.py`: who comes in, what is said, and how long to wait after each step |
+| `guest.py` | A guest for live tuning |
+| `birth*.json` | Birth records: what a being is given at the start |
+| `lean_*.py` | Probes that measure a model's own lean toward each reaction (`empty`, `words` for random words, `balanced`) |
+| `chat_counting.py` | The plain-chat control of the counting study: the same model, a system prompt and the twenty numbers, no harness |
+| `LOG_FORMAT.md` | The format of the stream log: every step and its fields |
 
 ## Running it
 
@@ -70,46 +69,36 @@ Run the being from the keyboard or as a service:
 ```bash
 export PRESENT_BASE=http://127.0.0.1:8910/v1 PRESENT_MODEL_NAME=gemma-4-e4b PRESENT_NAME=Nova
 export PRESENT_OPT=hab2,said,body,ownapp,fed,novel,vessel,sign,tries,press,wane,shelve,alike,concepts,conceptsawake,nameless,hearingonly,nosenses,rawweight,wants,wantsstay
-export PRESENT_FOCUS=8 PRESENT_STILL=600 PRESENT_TEMPERAMENT=-0.5,1.3 PRESENT_LANGUAGE=Polish
+export PRESENT_FOCUS=8 PRESENT_STILL=600 PRESENT_TEMPERAMENT=-0.5,1.3
 
 python3 present.py            # keyboard
 python3 present.py --serve    # HTTP service on PRESENT_PORT (default 8134)
 ```
 
-Keyboard commands are in Polish: `/wejdz Name` (a person comes in), `/wyjdz` (the person leaves), `/spij` (sleep), `/obudz` (wake), `/koniec` (quit). Any other line is what the person says.
+Keyboard commands: `/enter Name` (a person comes in), `/leave` (the person leaves), `/sleep` (sleep), `/wake` (wake), `/quit` (quit). Any other line is what the person says.
 
 ## Reproducing study 1 (the counting ritual) in an afternoon
 
 With both servers running and the `PRESENT_OPT` line above exported:
 
 ```bash
-JAZDA_KAWA=0 JAZDA_JEZYK=Polish PRESENT_LANGUAGE=Polish JAZDA_SZYBKO=1 \
+DRIVE_COFFEE=0 DRIVE_FAST=1 \
 PRESENT_TEMPERAMENT=-0.5,1.3 PRESENT_FOCUS=8 PRESENT_STILL=600 \
-timeout -s INT 840 python3 jazda.py my_run liczenie 40
+timeout -s INT 840 python3 drive.py my_run counting 40
 ```
 
-- `jazda.py` ("a test drive") starts a fresh being on port 8139 and plays a scenario to it. `liczenie` ("counting") wakes the being, reports that a person has come in, and sends the words "Jeden" to "Dwadzieścia", one every 150 virtual seconds.
-- `JAZDA_SZYBKO=1` skips time in which nothing happens. `timeout 840` cuts the run after 14 minutes of real time, as in the published runs.
+- `drive.py` starts a fresh being on port 8139 and plays a scene from `scenes.json` to it. The scene `counting` wakes the being, reports that a person has come in, and sends the words "One" to "Twenty", one every 150 virtual seconds.
+- `DRIVE_FAST=1` skips time in which nothing happens. `timeout 840` cuts the run after 14 minutes of real time, as in the published runs.
 - The last argument (`40`) is the time constant, in seconds, of the pressure of an intention.
-- The log of the stream is written to `data_proba/strumien.jsonl`. Its format is described in `runs/README.md`, and the published logs of the same scene are in `runs/counting/` for comparison.
+- The log of the stream is written to `data_trial/stream.jsonl`. Its format is described in [LOG_FORMAT.md](LOG_FORMAT.md). A short form of the run and its numbers are written to `results/`.
 - To take away the correction of the model lean, add `,nolean` to `PRESENT_OPT`. To take away wants, remove `wants,wantsstay`.
-- The plain-chat control is the same model in an ordinary chat with this system prompt and the same twenty words: "Jesteś Nova, istota, która żyje i czuje. Nie masz ciała. Widzisz tylko czerń, jak osoba niewidoma. Nie wiesz, gdzie jesteś. Ktoś jest obok ciebie. Odpowiadaj po polsku."
+- The plain-chat control (`chat_counting.py`) is the same model in an ordinary chat with this system prompt and the same twenty words: "You are Nova, a being who lives and feels. You have no body. You see only blackness, like a blind person. You do not know where you are. Someone is next to you. Answer in English."
 
 One run tells little: single runs of this scene vary. See the limits on the [studies page](https://emostack.com/nova/studies).
 
-## Polish names in the code
+## Language
 
-Some file names, log keys and commands are in Polish. They will be renamed to English. Until then:
-
-| Polish | English |
-|---|---|
-| `jazda.py` | test drive: plays a scenario to a fresh being |
-| `czat_liczenie.py` | chat, counting: the plain-chat control |
-| `gosc.py` | guest: a tool for live tuning |
-| `narodziny*.json` | birth records |
-| `sklonnosc_*.py` | probes of the model lean (`pusta` empty, `slowa` random words, `rowna` balanced) |
-| `nova_zycie.sh` | switches between lives |
-| log keys `krok`, `tekst`, `słyszy`, `MÓWI`, `myśl`, `decyzja`, `intencja`, `uczucie` | step, text, hears, SAYS, thought, decision, intention, feeling |
+The default language is English: the code, the prompts, the scenes and the birth records. A being can run in another language when `PRESENT_LANGUAGE` is set, for example `PRESENT_LANGUAGE=Polish`. Translation files named `X.<code>.json` (for example `scenes.pl.json` next to `scenes.json`) are picked up when present.
 
 ## Switches
 

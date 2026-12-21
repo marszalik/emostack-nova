@@ -1,9 +1,10 @@
 __pycache__/
 *.pyc
-data*/
-zycia/
-noc_wyniki/
 *.db
 *.log
 *.key
 *_key.md
+stream.jsonl
+data*/
+lives/
+results/
