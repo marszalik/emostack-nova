@@ -1,0 +1,34 @@
+@@ toldWords
+«PERSON» said: "«WORDS»"
+@@ toldWaits
+ and is waiting for an answer
+@@ toldArrival
+«PERSON» came in.
+@@ feltArrival
+«PERSON» has just entered. Nothing has been said yet.
+@@ toldDeparture
+«PERSON» has just left.
+@@ nobodyNow
+ Nobody is here with you now.
+@@ toldSight
+«BEING» sees what is in front of her.
+@@ feltSight
+You see what is in front of you now.
+@@ toldShown
+«PERSON» shows «BEING» something.
+@@ feltShown
+«PERSON» shows you this.
+@@ toldWaking
+«BEING» has just woken up after «DURATION» of sleep.
+@@ feltWaking
+You have just woken up after «DURATION» of sleep.
+@@ toldFallingAsleep
+«BEING» is falling asleep.
+@@ feltFallingAsleep
+You are falling asleep.
+@@ thoughtAgainst
+She thought: "«THOUGHT»"
+@@ thoughtAlike
+a thought much like this one has come «COUNT» time«S» lately
+@@ chosen
+«BEING» has chosen what she goes after now: «WANT»

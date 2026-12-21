@@ -1,26 +1,29 @@
 # EmoStack Nova
 
-Nova is an artificial being built as code around a small frozen language model. She is an always-on LLM agent: she runs continuously, with no turns. Everything that reaches her (a person's words, someone coming in, her own thought, time passing) leads to one decision step. The model gives only the probabilities of the possible reactions, read from one token. The code around the model (the harness) corrects the model's bias toward some reactions, applies habituation and temperament, and draws the reaction. Only then a second call writes the words.
+Nova is an artificial being built as code around a small frozen language model. She is an always-on LLM agent with no turns. At rest she only holds her state. A run starts when a stimulus arrives, from outside (a person's words, someone coming in, an image) or from inside (a body signal, her own thought), and every stimulus goes the same way to one decision step. The model gives only the probabilities of the possible reactions, read from one token. The code around the model (the harness) corrects the model's bias toward some reactions, applies habituation and temperament, and draws the reaction. Only then a second call writes the words.
 
 This repository holds the engine and the service that runs her. It is a working snapshot of research code, not a product. The project site, with the ontology, every mechanism and the records of runs, is [emostack.com](https://emostack.com). The earlier being of the paper, Aria, has its own repository: [marszalik/emostack](https://github.com/marszalik/emostack).
 
-State of the snapshot: 18 December 2026. The first snapshot was of 29 November 2026.
+State of the snapshot: 21 December 2026, the engine after the rebuild of 19 December (one stream, one process). Earlier snapshots: 18 December and 29 November 2026. The logs in `runs/` were made on the earlier snapshots.
 
 ## What is in the code
 
 | Idea | Where |
 |---|---|
-| The stream: stimuli arrive when they happen, no turns | `present.py`, `emostack/runtime/reflection.py` |
+| The stream: the being's main thread. Without a stimulus nothing runs. One run of the same steps for every stimulus | `emostack/runtime/stream.py` (`turn`, `_run`) |
+| Stimuli: one class, from outside (words, arrival, departure, sight, waking, falling asleep) or from inside (body signal, own thought). A kind says only what is its own | `emostack/stimulus/` |
+| The host: the senses, the clock, the HTTP endpoints. It hands stimuli to the stream and asks it to take a turn | `present.py` |
 | The decision step: reactions as the options of one decision, read from token probabilities, with the arithmetic done by the harness | `emostack/processes/deciding/decision.py`, `decision.prompt` |
 | Intentions: every act carries an intention and a sign of its fulfilment. Open intentions have weight and pressure, later acts are tries, a one-token judge decides whether what arrived fulfils them | `emostack/processes/deciding/intentions.py` |
 | Wants: what the being wants is an intention also when no act stands behind it yet | `intentions.py` (`want`), `decision.py` (`wantIn`) |
+| The choice of a want: before the decision the being chooses which want it turns to, and what it does next counts as a try for it. `nowantchoice` switches this off | `stream.py` (`_chooseWant`) |
 | The body signal: when nothing new arrives, the harness makes a raw unpleasant signal that grows with the clock. The being writes what feeling it is | `intentions.py`, `decision.prompt` (`feelSystemBody`) |
 | Temperament as numbers that the model never sees described | `present.py` (`PRESENT_TEMPERAMENT`) |
 | Memory: felt interpretations (emo-thoughts) with episodes, cognitive constructs, sleep and night | `emostack/emoThought`, `emostack/hippocampus`, `emostack/processes/sleep` |
-| Threads of attention: whether the attention leaves what it is on is asked on its own | option `threads`, `decision.py` |
-| Caught repeats: the same words are not said once more. They come back to the being as an event | option `caughtreply`, `intentions.py` (`catch`) |
+| Threads of attention: whether the attention leaves what it is on is asked on its own | `stream.py` (`_attentionTurns`), `decision.py` |
+| Caught repeats: the same words are not said once more. One function writes the words and holds back a repeat | `stream.py` (`_speak`), `intentions.py` (`catch`) |
 | Dispositions through a control vector: how a meeting began is kept with who it was with, and acts as the scale of a control vector held by the model server | options `dispvec`, `rawweight`. Needs a llama.cpp server that takes a control vector scale per request |
-| What goes against a want: when the words the being hears go against an open want, the harness gives the raw sign of that moment (unpleasant, as strong as the want). The being writes what feeling it is and answers from it. `noagainst` switches this off | `intentions.py` (`bodyAgainst`), `reply.prompt`, `appraisal.prompt` |
+| What goes against a want: when what reaches the being goes against an open want, the harness gives the raw sign of that moment (unpleasant, as strong as the want). The being writes what feeling it is and answers from it. `noagainst` switches this off | `stream.py` (`_againstWants`), `intentions.py` (`bodyAgainst`), `reply.prompt`, `appraisal.prompt` |
 | Persons without names | option `nameless` |
 | Sight | option `vision` |
 
@@ -30,8 +33,9 @@ The exact meaning of every term is in the [ontology](https://emostack.com/ontolo
 
 | File | What it is |
 |---|---|
-| `emostack/` | The engine: records, containers, processes, the decision step and intentions |
-| `present.py` | The service: the clock, the queue of the senses, the stream, the HTTP endpoints for a page |
+| `emostack/` | The engine: records, containers, processes, the stream, the stimuli, the decision step and intentions |
+| `present.py` | The service: the clock, the senses, the HTTP endpoints for a page. It hosts the stream |
+| `tests/runtime/testStream.py` | Tests of the build of the stream, without a model: nothing runs without a stimulus, every kind of stimulus goes the same way. Run with `PRESENT_OPT= python3 -m unittest tests.runtime.testStream` |
 | `present.service` | An example systemd unit |
 | `nova_zycie.sh` | Switches between lives (the same engine, another memory) |
 | `jazda.py` | Scripted trial runs: a scenario is played to a fresh being and the stream is logged |
@@ -64,8 +68,8 @@ llama-server -hf nomic-ai/nomic-embed-text-v1.5-GGUF --embedding --port 8897 --h
 Run the being from the keyboard or as a service:
 
 ```bash
-export PRESENT_BASE=http://127.0.0.1:8910/v1 PRESENT_MODEL_NAME=gemma-4-e4b PRESENT_NAME=Nova PRESENT_DECISION=1
-export PRESENT_OPT=hab2,softgain,constructs,said,ownapp,alike,smallquery,sameopts,body,vessel,nameless,sign,tries,wane,press,shelve,concepts,conceptsawake,fed,novel,letrepeat,newthought,hearingonly,wants,wantsstay
+export PRESENT_BASE=http://127.0.0.1:8910/v1 PRESENT_MODEL_NAME=gemma-4-e4b PRESENT_NAME=Nova
+export PRESENT_OPT=hab2,said,body,ownapp,fed,novel,vessel,sign,tries,press,wane,shelve,alike,concepts,conceptsawake,nameless,hearingonly,nosenses,rawweight,wants,wantsstay
 export PRESENT_FOCUS=8 PRESENT_STILL=600 PRESENT_TEMPERAMENT=-0.5,1.3 PRESENT_LANGUAGE=Polish
 
 python3 present.py            # keyboard
@@ -116,14 +120,16 @@ Mechanisms are switched on by name in `PRESENT_OPT`. The main ones:
 | `body` | the body signal |
 | `vessel`, `sign`, `tries`, `press`, `wane`, `shelve` | intentions: the vessel, the sign of fulfilment, tries, pressure, fading, keeping in memory |
 | `wants`, `wantsstay` | wants as intentions that do not fade |
-| `newthought` | thinking of something new as its own reaction |
 | `fed` | outside triggers reset the stillness, own acts ease it |
 | `nameless` | persons without names |
 | `hearingonly` | only what is heard is named |
 | `vision` | sight |
 | `concepts`, `conceptsawake` | the being's own words |
-| `letrepeat` / `caught` | a repeated act is let through / held back and told to the being |
+| `caught` | a repeated act that was held back is also told to the being as a signal of the body |
+| `noagainst`, `nowantchoice` | test switches: no signal for what goes against a want, no choice of a want |
 | `nolean`, `evenlean` | test switches for the correction of the model lean |
+
+Since the rebuild of 19 December, thinking of something new, the threads of attention and the holding back of repeated words are plain code and are always on. Their old switch names (`newthought`, `threads`, `caughtreply`, `letrepeat`, `softgain`, `sameopts`, `smallquery`, `constructs`) are ignored.
 
 ## Limits
 

@@ -61,7 +61,7 @@ class decision:
     weights = {}          # temperament: {reaction: weight}; empty = no temperament (Eliza: first without it)
     prefill = '{"reaction": "'
     textPrefill = '{"text": "'
-    writePrefill = {"say_aloud": '{"what_you_say": "', "search_memory": '{"what_you_look_for_in_your_memory": "',
+    writePrefill = {"say_aloud": '{"what_you_say": "', "reply": '{"what_you_say": "', "search_memory": '{"what_you_look_for_in_your_memory": "',
                     "search_web": '{"what_you_look_for_in_the_world": "'}
 
     def __init__(self, processor):
@@ -147,20 +147,23 @@ class decision:
     wantSystem = ("You are the brain of {being}. Below is what {being} carries right now, written the way it reaches her.\n\n"
                   "Your task is one thing only: tell which of the things she wants she turns to now.\n\nSHE WANTS:\n{wants}")
     wantNone = "none of them now; she lets them be."
+    # the choice of a want after something has reached the being (Eliza, 18.12.2026): which of the things it wants it goes after now
+    followSystem = ("You are the brain of {being}. Below is what {being} carries right now, written the way it reaches her. Something has just reached her.\n\n"
+                    "Your task is one thing only: tell which of the things she wants she goes after now.\n\nSHE WANTS:\n{wants}")
     wantLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-    def turnsToWant(self, being, context, stimuli, wants):
+    def turnsToWant(self, being, context, stimuli, wants, system=None, ask="Which does she turn to?"):
         """choosewant: the spread of the model over the things the being wants, in their own order, with the share of
         letting them all be at the end. One token on the whole present, two shuffled orders of the list. None when the model named none."""
         wants = list(wants)[:len(self.wantLetters) - 1]
         letters = self.wantLetters[:len(wants) + 1]
-        user = context.rstrip() + "\n\n" + self._stimuli(stimuli) + "\n\nWhich does she turn to?"
+        user = context.rstrip() + "\n\n" + self._stimuli(stimuli) + "\n\n" + ask
         prefill, runs = '{"turns_to": "', []
         for _ in range(2):
             order = random.sample(range(len(wants)), len(wants))
             listing = "".join(f"  {letters[place]}: {wants[i]}\n" for place, i in enumerate(order)) + f"  {letters[-1]}: {self.wantNone}\n"
             try:
-                got = self._spread(self.wantSystem.format(being=being, wants=listing), user, list(letters), prefill, base=prefill)
+                got = self._spread((system or self.wantSystem).format(being=being, wants=listing), user, list(letters), prefill, base=prefill)
             except ProcessorError:
                 continue
             run = [0.0] * (len(wants) + 1)
@@ -337,9 +340,31 @@ class decision:
 
     def _system(self, being, options):
         pair = "think_of_something_new" in options   # newthought: thinking on is then named as what it is, more of the same
-        reactions = "\n".join(self.template.fill("is_" + o + ("_same" if pair and o == "think_about_it" else ""), BEING=being).rstrip("\n")
+        reactions = "\n".join(self.template.fill("is_" + o + ("_same" if pair and o == "think_about_it" else "") +
+                                                  ("_streams" if o == "reply" and on("streams") else ""), BEING=being).rstrip("\n")
                               for o in options)
         return self.template.fill("system", BEING=being, REACTIONS=reactions).rstrip("\n")
+
+    aimPrefill = '{"thought": "'
+
+    def aim(self, being, context, stimuli, chosen=""):
+        """streams (Eliza, 18.12.2026): the moment inside the being before the words: what it thinks of what reached it, what it wants
+        now, what it will do, and what of the things said before it needs before it (its own words, or nothing). None when unreadable."""
+        system = self.template.fill("aimSystem", BEING=being).rstrip("\n")
+        ask = self.template.fill("aimAskChosen", WANT=chosen) if chosen else self.template.text("aimAsk")   # the want was already chosen: only what to do for it
+        user = context.rstrip() + "\n\n" + self._stimuli(stimuli) + "\n\n" + ask.rstrip("\n")
+        raw = self._content(self.processor._post("/chat/completions", self._body(system, user, self.aimPrefill, self.temperature, 500)))
+        if not raw.lstrip().startswith("{"):
+            raw = self.aimPrefill + raw
+        try:
+            data = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
+        except ValueError:
+            return None
+        made = {key: " ".join(str(data.get(key, "") or "").split()) for key in ("thought", "want", "do", "recall")}
+        if chosen:
+            made["want"] = chosen
+        made["_system"], made["_user"] = system, user
+        return made
 
     def _stimuli(self, stimuli):
         lines = [self.template.text("stimuliHead").rstrip("\n")]

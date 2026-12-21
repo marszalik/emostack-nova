@@ -25,6 +25,12 @@ class eventWords:
     def fellAsleep(self, being):
         return self._words.fill("fellAsleep", BEING=being)
 
+    def saw(self, being):
+        return self._words.fill("saw", BEING=being)
+
+    def shown(self, person, being):
+        return self._words.fill("shown", PERSON=person, BEING=being)
+
     def isSaid(self, text):
         """Does this event carry words someone said?"""
         marker = self._words.text("said").split("«PERSON»", 1)[1].split("«WORDS»", 1)[0]

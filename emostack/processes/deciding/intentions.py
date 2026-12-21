@@ -52,6 +52,16 @@ class intentions:
 
     def intend(self, being, small, action, what):
         self.acts = (self.acts + [(self._kind(action), str(what))])[-8:]
+        chosen = self.__dict__.get("chosen")
+        if chosen is not None:   # the being chose what it goes after (18.12.2026): what it does now is done for that want; no judge is asked
+            self.chosen = None
+            if chosen in self.open:
+                chosen.did.append((self.now(), action, str(what)))
+                chosen.acted = self.now()
+                if on("vessel") and self.feltNow is not None:
+                    chosen.weight = max(chosen.weight, max(0.15, min(1.0, float(self.feltNow()))))
+                self._tell("tried", chosen, did=str(what)[:300], doing=action, p=1.0, tries=len(chosen.did), chosen=True)
+                return chosen
         if on("tries") and self.open:   # tries: what is done for a want already open is one more try for it, not a new want
             found = self.deciding.forWhich(being, [h.text for h in self.open], f'She {self.ACTED.get(action, "did")}: "{" ".join(str(what).split())[:400]}"')
             if found is not None and found[1] >= self.forAt:
@@ -268,37 +278,6 @@ class intentions:
         valence = self.temperament.bentValence(-strength) if self.temperament is not None else -strength
         return {"want": held.text, "signal": self._wordOf(strength), "valence": valence, "intensity": strength, "raw": raw}
 
-    def notice(self, text, kind="noticed"):
-        """Something happened that the being should know and that is no feeling of its own: for example that someone left.
-        It reaches the next decision once, as a plain stimulus."""
-        self.__dict__.setdefault("notices", []).append((kind, text))
-
-    def stimuli(self, being):
-        """The open intentions as stimuli: the feeling that what was wanted has not come."""
-        known = list(self.__dict__.pop("notices", []))
-        return known + self._stimuli(being)
-
-    def _stimuli(self, being):
-        self._fade()
-        if on("ownapp"):
-            words = lambda i: "faint" if i < 0.4 else "clear" if i < 0.6 else "strong" if i < 0.85 else "overwhelming"
-            return [("feeling, " + words(intensity) + (", unpleasant" if valence < -0.2 else ", pleasant" if valence > 0.2 else ""),
-                     f"{text} ({event.replace('You ', being + ' ').replace('you ', 'her ').replace('your ', 'her ')})")
-                    for valence, intensity, text, event in self._appraised()]
-        now, lines = self.now(), []
-        still, real = self._still(now)   # homeostasis: with nothing new the stillness itself starts to be felt, by the same curve
-        if still >= self.feltFrom * self.frustrationSeconds:
-            lines.append(("feeling, " + self._word(still),
-                          f"nothing new has reached her for {self._ago(real)}. The stillness weighs on her."))
-        for held in self.open:
-            age = now - held.at
-            if age < self.feltFrom * self.frustrationSeconds:
-                continue   # what was just done is not missed yet: it starts to be felt as the stillness does
-            lines.append(("feeling, " + self._word(age),
-                          f"it nags her that what she wanted has not come. {being} wanted: {held.text} "
-                          f"She {self.ACTED.get(held.action, 'did')}: \"{' '.join(str(held.what).split())[:200]}\" {self._ago(age)} ago."))
-        return lines
-
     @staticmethod
     def _kind(action):
         """Answering and saying aloud are one kind of act: words said. Every other action is its own kind."""
@@ -385,6 +364,9 @@ class intentions:
                 if held.standing and not held.did:   # wants: a want nothing has been done for yet
                     events.append((id(held), pressure, f"You want: {held.text} You have done nothing for it yet."))
                     continue
+                if on("streams"):   # streams: the want, and that it has not come; what was said or done for it is not listed
+                    events.append((id(held), pressure, f"You wanted: {held.text} It has not come."))
+                    continue
                 if on("tries"):   # tries: the being sees everything it has lately done for this want
                     done = " ".join(f"You {self.ACTED.get(a, 'did').replace('her', 'your')}: \"{' '.join(w.split())[:140]}\" {self._ago(now - at)} ago."
                                     for at, a, w in held.did[-4:])
@@ -427,6 +409,15 @@ class intentions:
     def _wordOf(self, strength):
         return "faint" if strength < 0.4 else "clear" if strength < 0.6 else "strong" if strength < 0.85 else "overwhelming"
 
+    def levels(self):
+        """The signals of the body as they stand now, without asking the being what it feels: {signal: how strong, in a word}.
+        By this the stream tells whether the body has something to say."""
+        return {key: self._wordOf(strength) for key, strength, event, *rest in self._events()}
+
+    def signals(self):
+        """The signals of the body, each already felt by the being: [(valence, intensity, feeling, what happened, signal, how strong)]."""
+        return self._appraised()
+
     def _appraised(self):
         """ownapp: the being feels each such event its own way (one short call, kept until the event has grown),
         and its temperament bends the feeling as it bends every other: (valence, intensity, feeling, event)."""
@@ -448,7 +439,7 @@ class intentions:
                     if text is None:
                         continue
                     self.feelings[key] = (step, valence, strength, text)
-                made.append((valence, strength, self.feelings[key][3], event))
+                made.append((valence, strength, self.feelings[key][3], event, key, step[1]))
                 continue
             if self.feelings.get(key, (None,))[0] != step:
                 got = self.deciding.feel(self.being, self.around() if self.around else "", event)
@@ -459,7 +450,7 @@ class intentions:
                     valence, intensity = self.temperament.apply(valence, intensity)
                 self.feelings[key] = (step, valence, intensity, text)
             _, valence, intensity, text = self.feelings[key]
-            made.append((valence, intensity, text, event))
+            made.append((valence, intensity, text, event, key, step[1]))
         for key in list(self.feelings):
             if key not in alive:
                 del self.feelings[key]
@@ -476,7 +467,7 @@ class intentions:
         They stand in its state beside everything else it feels, so its thoughts and words come from them too."""
         self._fade()
         if on("ownapp"):
-            return [(valence, intensity, f"{text} | {event}") for valence, intensity, text, event in self._appraised()]
+            return [(valence, intensity, f"{text} | {event}") for valence, intensity, text, event, *_ in self._appraised()]
         now, feelings = self.now(), []
 
         def one(age, text):

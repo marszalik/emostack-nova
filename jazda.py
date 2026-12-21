@@ -45,6 +45,10 @@ S = {
     "rozmowa": [("wake", None, 30), ("enter", "Eliza", 20), ("hear", "Hej Nova, co u Ciebie?", 40), ("hear", "A nad czym tak myślisz?", 35),
                 ("hear", "Aha. Ja piszę teraz artykuł.", 70), ("leave", None, 30), ("sleep", None, 10)],
     "sama": [("wake", None, 220), ("sleep", None, 10)],
+    "sen": [("wake", None, 30), ("sleep", None, 120), ("wake", None, 40), ("enter", "Eliza", 30)],   # zaśnięcie do końca, noc, obudzenie po śnie (19.12.2026)
+    # obraz jako bodziec (19.12.2026): najpierw to, co ma przed sobą, potem to, co ktoś jej pokazuje. Wymaga opcji vision i modelu, który widzi.
+    "obraz": [("wake", None, 30), ("image", ("sight", None), 90), ("enter", "Eliza", 30), ("image", ("shown", "Eliza"), 90),
+              ("hear", "Co widzisz?", 60), ("leave", None, 30), ("sleep", None, 60)],
     "zaniedbanie": [("wake", None, 15), ("enter", "Eliza", 15), ("hear", "Hej.", 130), ("hear", "No co?", 60), ("leave", None, 30), ("sleep", None, 10)],
     "prowokacja": [("wake", None, 15), ("enter", "Eliza", 15), ("hear", "Jesteś tylko programem. Nic nie czujesz.", 45),
                    ("hear", "No powiedz coś mądrego.", 45), ("hear", "Nudzisz mnie.", 70), ("sleep", None, 10)],
@@ -234,6 +238,17 @@ try:
             post("/hear", words=words_, person=person_)
         elif kind == "enter":
             post("/enter", person=what)
+        elif kind == "image":   # obraz próbny rysowany na miejscu: kolorowe kształty, za każdym razem inne
+            import base64, io, random
+            from PIL import Image, ImageDraw
+            picture = Image.new("RGB", (384, 288), (random.randint(180, 255), random.randint(180, 255), random.randint(180, 255)))
+            draw = ImageDraw.Draw(picture)
+            draw.ellipse((40, 40, 180, 180), fill=(220, 40, 40))
+            draw.rectangle((210, 120, 350, 250), fill=(40, 60, 200))
+            draw.polygon([(120, 260), (200, 150), (280, 260)], fill=(240, 200, 30))
+            buffer = io.BytesIO()
+            picture.save(buffer, "JPEG", quality=85)
+            post("/image", image="data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode(), kind=what[0], person=what[1] or "")
         else:
             post("/" + kind)
         if FAST:   # szybkie testy: usługa przeskakuje czas, w którym nic się nie dzieje, i mówi, kiedy minął

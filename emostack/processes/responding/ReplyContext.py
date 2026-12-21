@@ -47,7 +47,15 @@ class ReplyContext:
         if "«REACTIONS»" not in self.template.text("system"):
             return self.template.text("system")   # a context without reactions of its own (the appraisal)
         listed = "\n".join(self.template.text("is_" + name).rstrip("\n") for name in self.reactions)
-        return self.template.fill("system", REACTIONS=listed)
+        text = self.template.fill("system", REACTIONS=listed)
+        if self.stream == "reply":   # streams: the being speaks from what it has just thought, not from the state laid out before it
+            text = self.parts.text("streamIntro").strip("\n") + "\n\n" + text.partition("\n\n")[2]
+        return text
+
+    stream = None    # streams (Eliza, 18.12.2026): "inner" = deciding, wanting, judging: the state and the thoughts, no record of who said what;
+                     # "reply" = the words: what the inner stream has just made, and of what was said before only what it reached for
+    aim = None       # streams: {"thought", "want", "do"} made by the inner stream before the words
+    pulled = ()      # streams: what was said before and the being reached for, as it was said
 
     def user(self, forModel=""):
         """The call as the model `forModel` reads it: a block worded for that model replaces the common one."""
@@ -66,7 +74,7 @@ class ReplyContext:
     def _withBody(self, text):
         """against (Eliza, 18.12.2026): the body has already given how this moment is in its rawest form. The being is told so
         before it writes what the moment is for it, and the number of the feeling is the body's."""
-        if not self.body:
+        if not self.body or self.stream == "reply":   # streams: the sign of the moment has done its work in the inner stream
             return text
         ask = text.rfind("Now write ")
         if ask < 0:
@@ -86,6 +94,16 @@ class ReplyContext:
     def render(self):
         lines = [self.parts.fill("header" if self.hereAndNow.person else "headerAlone",
                                  BEING=self.hereAndNow.beingName, PERSON=self.hereAndNow.person)]
+        if self.stream == "reply":
+            if self.pulled:
+                lines.append(self.parts.text("pulledHead").rstrip("\n"))
+                lines.extend(self.parts.fill("pulledLine", TEXT=" ".join(str(text).split())).rstrip("\n") for text in self.pulled)
+            if self.aim:
+                lines.append(self.parts.fill("aim", THOUGHT=self.aim.get("thought", ""), WANT=self.aim.get("want", ""),
+                                             DO=self.aim.get("do", "")).rstrip("\n"))
+            if self.caught:
+                lines.append("\n" + self.caught)
+            return "\n".join(lines)
         lines.append("\n" + self.hereAndNow.senses.render())
         lines.extend(self._presence())
         self._renderState(lines)
@@ -95,9 +113,13 @@ class ReplyContext:
         self._renderKnown(lines)
         self._renderFocus(lines)
         self._renderFound(lines)
+        if self.chosen:   # the choice of a want (18.12.2026): what the being decided to go after stands before it when it writes its words
+            lines.append(self.parts.fill("chosenWant", WANT=self.chosen).rstrip("\n"))
         if self.caught:
             lines.append("\n" + self.caught)
         return "\n".join(lines)
+
+    chosen = ""   # the want the being chose to go after now; empty when it chose none
 
     caught = ""   # caughtreply: the being was about to say the same words once more
 
@@ -166,7 +188,7 @@ class ReplyContext:
         """The last days, beside the focus: what the being carries of its recent days without
         attending to it, each part as its own account; nothing when the layer holds nothing."""
         days = self.lastDays
-        if days is None or days.isEmpty():
+        if days is None or days.isEmpty() or self.stream == "inner":   # streams: an account of what happened is not shown to the inner stream
             return
         lines.append(self.parts.text("lastDaysHead"))
         for part, text in (("lastDaysToday", days.today), ("lastDaysYesterday", days.yesterday),
@@ -191,6 +213,12 @@ class ReplyContext:
         lines.extend(self.parts.fill("disposition", RULE=rule) for rule in self.dispositions)
 
     def _renderFocus(self, lines):
+        if self.stream == "inner":   # streams: of the line only the being's own thoughts; who said what is not shown
+            own = [line for entry in self.focusEntries if entry.isHeldThought() for line in ReplyContext._entry(self, entry)]
+            if own:
+                lines.append(self.parts.text("thoughtsHead").rstrip("\n"))
+                lines.extend(own)
+            return
         if self.summary is not None and not self.summary.isEmpty():
             lines.append(self.parts.text("summaryHead"))
             if self.summary.before.strip():

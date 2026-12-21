@@ -24,9 +24,10 @@ class AppraisalContext(ReplyContext):
             tail = '    "intensity": <0.0 .. 1.0>\n  }'
             assert tail in schema
             schema = schema.replace(tail, '    "intensity": <0.0 .. 1.0>,\n' + self.template.text("ownWord").rstrip("\n") + "\n  }")
-        return self._withBody(self.template.fill("userWords", CONTEXT=self.render(), INTERLOCUTOR=self.hereAndNow.person,
+        return self._withBody(self.template.fill(self.layout, CONTEXT=self.render(), INTERLOCUTOR=self.hereAndNow.person,
                                                  INPUT=self.words, SCHEMA=schema))
 
+    layout = "userWords"   # how the moment is put before the being: words someone said, or something that happened
     wordField = False   # concepts awake: True adds own_word to what the appraisal returns
 
     def responseFormat(self):
@@ -38,6 +39,8 @@ class AppraisalContext(ReplyContext):
         return shape
 
     def _renderState(self, lines):
+        if self.stream == "inner":   # streams: the moment is judged from the state and the thoughts, not from the record of what was said
+            return ReplyContext._renderState(self, lines)
         lines.append(self.template.text("withheld"))
         if not self.remembered:
             return
@@ -56,6 +59,8 @@ class AppraisalContext(ReplyContext):
                                                 EVENT=episode.text(Rendering.RETOLD)))
 
     def _renderSlot(self, lines):
+        if self.stream == "inner":
+            return ReplyContext._renderSlot(self, lines)
         return
 
     def _renderDispositions(self, lines):

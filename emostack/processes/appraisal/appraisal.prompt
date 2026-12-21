@@ -25,6 +25,16 @@ Now write only what this moment is for you — no reply.
 
 Return strictly this JSON shape:
 «SCHEMA»
+@@ userEvent
+«CONTEXT»
+
+=== WHAT HAS JUST HAPPENED ===
+«INPUT»
+
+Now write only what this moment is for you — no reply.
+
+Return strictly this JSON shape:
+«SCHEMA»
 @@ schemaWords
 {
   "emothought": {
@@ -49,5 +59,5 @@ Return strictly this JSON shape:
 @@ ownWord
     "about": "<who or what this moment is about for you, in one word or name, as you would call it; empty if nothing>"
 @@ bodyAgainst
-What you hear goes against what you wanted: «WANT»
+This goes against what you wanted: «WANT»
 How this moment is to you in its rawest form is already given: unpleasant, «SIGNAL». What feeling this is, is yours to tell.
