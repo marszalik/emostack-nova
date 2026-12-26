@@ -115,6 +115,8 @@ Mechanisms are switched on by name in `PRESENT_OPT`. The main ones:
 | `vision` | sight |
 | `concepts`, `conceptsawake` | the being's own words |
 | `caught` | a repeated act that was held back is also told to the being as a signal of the body |
+| `gap`, `gapthree` | the judge of a want gets one layout for every want: what the being wanted and its sign, for how long, what it felt when it began to want it, what has reached it from the world since, what it has done for it itself, whether someone is with it and what it feels now. With `gapthree` it answers fulfilled / opposite / neither, with `gap` alone it also has "closer". Off by default: tried on 109 frozen moments and in four runs |
+| `stateout`, `statefelt`, `gapcloser` | test switches of the same judge: after the being's own thought a want is set against what last reached it from outside, against what it feels now, and "closer" eases the want |
 | `noagainst`, `nowantchoice` | test switches: no signal for what goes against a want, no choice of a want |
 | `nolean`, `evenlean` | test switches for the correction of the model lean |
 
@@ -122,7 +124,7 @@ Since the rebuild of 19 December, thinking of something new, the threads of atte
 
 ## Limits
 
-Almost every result so far is one run per variant. Both models repeat whole sentences. The judge of fulfilment is weak. See [what does not work yet](https://emostack.com/nova#open).
+Almost every result so far is one run per variant. Both models repeat whole sentences. The judge of fulfilment is weak: a thought of the being's own can still pass for the coming of something it wanted from another person. See [what does not work yet](https://emostack.com/nova#open).
 
 ## Working together
 

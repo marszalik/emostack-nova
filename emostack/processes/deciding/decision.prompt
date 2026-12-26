@@ -121,6 +121,65 @@ How she would know it has come: «SIGN»
 What reached her: «CAME»
 
 Tell what this is to what she wanted.
+@@ judgeSystemGap
+You are the brain of «BEING». «BEING» wants something. Below is how it has been with this want: what she wanted and how she would know that it has come, how she felt when she began to want it, what has reached her from the world since then, what she has done for it herself, whether someone is with her and what she feels now. The last thing that happened is marked "just now". Your task is to tell what it has done to what she wanted.
+
+  fulfilled: what she wanted is there now.
+  closer: it is not there yet; what has just happened brought it closer.
+  unchanged: what has just happened changed nothing for it.
+  opposite: what has just happened goes against it.
+@@ judgeSystemGapThree
+You are the brain of «BEING». «BEING» wants something. Below is how it has been with this want: what she wanted and how she would know that it has come, how she felt when she began to want it, what has reached her from the world since then, what she has done for it herself, whether someone is with her and what she feels now. The last thing that happened is marked "just now". Your task is to tell what it has done to what she wanted.
+
+  fulfilled: what she wanted is there now.
+  opposite: what has just happened goes against what she wanted.
+  neither: it is not there, and what has just happened does not go against it.
+@@ judgeUserGap
+What she wanted: «WANT»
+How she would know it has come: «SIGN»
+She has wanted it for «SINCE». When she began to want it she felt: «FELT»
+
+Since then, from the world reached her:
+«WORLD»
+Since then, she herself:
+«DID»
+«WITH»
+What she feels now: «FEELS»
+
+Tell what the last thing that happened has done to what she wanted.
+@@ gapCame
+  «AGO» ago: «CAME»
+@@ gapDid
+  «AGO» ago she «ACTED»: "«WHAT»"
+@@ gapNow
+  just now: «CAME»
+@@ gapNothing
+  nothing
+@@ gapUnknown
+not known
+@@ gapWith
+Someone is with her now.
+@@ gapAlone
+Nobody is with her now.
+@@ judgeSystemState
+You are the brain of «BEING». «BEING» wants something and has done something for it. Your task is to tell whether what she wanted is there now.
+
+  fulfilled: what she wanted is there now.
+  opposite: what is there now goes against what she wanted.
+  neither: it is neither. Having done something for it is not its coming. Wanting it once more is not its coming.
+@@ judgeUserState
+What she wanted: «WANT»
+How she would know it has come: «SIGN»
+What she did for it last: «DID»
+«NOW»
+
+Tell whether what she wanted is there now.
+@@ nowReached
+What last reached her from outside: «CAME» That was «AGO» ago.
+@@ nowNothingReached
+Nothing has reached her from outside yet.
+@@ nowFeels
+What she feels now: «FEELING» («HOW»)
 @@ forSystem
 You are the brain of «BEING». «BEING» already wants some things. Now she did something. Your task is to tell what she did it for.
 

@@ -22,6 +22,7 @@ class Intention:
         self.did = [(at, action, str(what))]   # tries: everything the being has done for it: (when, the action, what)
         self.standing = False   # wants: a want the being carries without an act behind it (given at birth, or made by its own thoughts)
         self.given = False      # wantsapart: the want was given to the being (birth, memory), not made by its own thoughts
+        self.felt = ""          # gap: what the being felt when it began to want it
 
 
 class intentions:
@@ -92,6 +93,7 @@ class intentions:
         made = Intention(text, action, what, self.now())
         made.weight = weight
         made.sign = sign
+        made.felt = self._felt()
         self.open.append(made)
         self._tell("opened", made)
         if on("vessel"):   # vessel: the weakest want gives way, not the oldest; what is wanted strongly stays for as long as it takes
@@ -127,11 +129,13 @@ class intentions:
         weight = max(0.15, min(1.0, float(weight)))
         for held in self.open:
             if self._alike(held.text, text) >= self.sameAt:
-                held.weight, held.sign = max(held.weight, weight), held.sign or sign
+                held.weight, held.sign = max(held.weight, weight), held.sign or sign or self._signOf(being, text)
                 self._save()
                 return held
         made = Intention(text, "want", source or text, self.now())
+        sign = sign or self._signOf(being, text)
         made.weight, made.sign, made.standing, made.did, made.given = weight, sign, True, [], bool(given)   # nothing has been done for it yet
+        made.felt = self._felt()
         self.open.append(made)
         self._tell("opened", made, standing=True, given=bool(given))
         # wantsapart (Eliza, 28.11.2026, for A/B tests): what the being was given to want and what its own thoughts made it want
@@ -150,7 +154,19 @@ class intentions:
                     kept = None
             self._tell("gave way", weakest, **({"kept": True} if kept is not None else {}))
         return made
+    def _signOf(self, being, text):
+        """sign (Eliza, 26.12.2026): a want that reaches the harness without a sign of its coming gets one in the being's own
+        words, as the intention of every act does. Without it what arrives is judged against the bare want, and a thought of
+        the being's own about the want passes for its coming."""
+        if not on("sign"):
+            return ""
+        try:
+            return self.deciding.wantWritten(being, text)[1]
+        except Exception:
+            return ""
+
     feltNow = None       # callable() -> how strongly the being feels right now, 0..1; set by the application
+    feelsNow = None      # state: callable() -> (what the being feels right now in its own words, valence); set by the application
     shelve = None        # shelve: callable(being, held, strength) -> the record kept in the hippocampus; set by the engine
     store = None         # vessel: a file the open wants are kept in, so they outlive a restart
 
@@ -182,7 +198,7 @@ class intentions:
         try:
             with open(self.store, "w") as f:
                 json.dump([{"text": h.text, "action": h.action, "what": str(h.what), "at": h.at, "weight": h.weight, "acted": h.acted,
-                            "tried": h.tried, "tries": h.tries, "returned": h.returned, "sign": h.sign, "did": h.did, "standing": h.standing, "given": h.given} for h in self.open], f, ensure_ascii=False)
+                            "tried": h.tried, "tries": h.tries, "returned": h.returned, "sign": h.sign, "did": h.did, "standing": h.standing, "given": h.given, "felt": getattr(h, "felt", "")} for h in self.open], f, ensure_ascii=False)
         except OSError:
             pass
 
@@ -198,7 +214,7 @@ class intentions:
         for k in kept:
             held = Intention(k["text"], k["action"], k["what"], k["at"])
             held.weight, held.acted, held.tried, held.tries, held.returned = k["weight"], k["acted"], k["tried"], k["tries"], k["returned"]
-            held.sign = k.get("sign", "")
+            held.sign, held.felt = k.get("sign", ""), k.get("felt", "")
             held.standing, held.given = bool(k.get("standing")), bool(k.get("given"))
             held.did = [tuple(d) for d in k.get("did", [])] if held.standing else ([tuple(d) for d in k.get("did", [])] or held.did)
             self.open.append(held)
@@ -246,11 +262,20 @@ class intentions:
         # judged where it was first acted on: a want of the other person is not closed by a thought.
         # wants: a want of the being's life is set against what comes from outside, and against its own thinking once it has thought or searched for it
         judged = lambda h: (channel == "outside" or any(a in self.CHANNEL[channel] for _, a, _ in h.did)) if h.standing else h.action in self.CHANNEL[channel]
+        if channel == "outside":
+            self.reached = (self.now(), came)   # state: the last thing that reached the being from outside
+            self.world = (self.__dict__.get("world", []) + [(self.now(), came)])[-12:]   # gap: what has reached the being from the world lately
+        state = self._state(channel)
         for held in [h for h in self.open if judged(h)]:
             if on("sign") and held.sign:
                 last = (held.did[-1] if on("tries") else (0, held.action, held.what)) if held.did else None
                 did = f'She {self.ACTED.get(last[1], "did")}: "{" ".join(str(last[2]).split())[:400]}"' if last else "She has done nothing for it yet."
-                p = self.deciding.fulfilled(being, held.text, came, did, held.sign)
+                p = self.deciding.fulfilled(being, held.text, came, did, held.sign, self._gap(held, came, channel) if on("gap") else state)
+                closer = getattr(self.deciding, "closer", None)
+                if p < self.fulfilledAt and closer is not None and closer >= self.closerAt:
+                    self._tell("closer", held, p=round(closer, 3))
+                    if on("gapcloser"):   # gapcloser: the want pulls less and this is faintly pleasant; without it "closer" is only told
+                        self._closer(held, closer)
                 against = getattr(self.deciding, "against", None)
                 if p < self.fulfilledAt and against is not None and against >= self.againstAt:
                     self._tell("against", held, came=came, p=round(against, 3))
@@ -260,12 +285,62 @@ class intentions:
                 p = self.deciding.fulfilled(being, held.text, came)
             if p >= self.fulfilledAt:
                 self.open.remove(held)
-                self._tell("fulfilled", held, came=came, p=round(p, 3))
+                self._tell("fulfilled", held, came=came, p=round(p, 3), **({} if state is None else {"now": state}))
                 if on("vessel"):   # what was wanted has come: this reaches the being too, pleasant, as strong as the want was
                     self.__dict__.setdefault("caught", []).append({
                         "kind": "fulfilled", "what": held.text, "n": 0, "pleasant": True, "strength": held.weight, "at": self.now(), "given": False,
-                        "event": f"You wanted: {held.text} It has come: {' '.join(str(came).split())[:200]}"})
+                        "event": f"You wanted: {held.text} It has come." if (state is not None or on("gap")) and held.sign else
+                                 f"You wanted: {held.text} It has come: {' '.join(str(came).split())[:200]}"})
         return self.bodyAgainst(strongest)
+
+    closerAt = 0.5   # gap: from here on what was wanted is told as closer than it was
+
+    def _felt(self):
+        """What the being feels right now, in its own words, and whether it is pleasant."""
+        if self.feelsNow is None:
+            return ""
+        feeling, valence = self.feelsNow()
+        return f"{feeling} ({'pleasant' if valence > 0.2 else 'unpleasant' if valence < -0.2 else 'neither pleasant nor unpleasant'})"
+
+    def _gap(self, held, came, channel):
+        """gap (Eliza, 26.12.2026): a being tells where what it wanted stands as a person does. It holds how things should be
+        (the want and its sign) against how they are, it knows where each thing it has before it came from (the world, its own
+        doing, what it feels), and the answer is nearer or further, not only yes or no. One layout for every want and for
+        everything that arrives: the want, its sign, for how long, what the being felt when it began to want it, what has
+        reached it from the world since, what it has done for it itself (a thought of its own stands here), whether someone is
+        with it and what it feels now. What has just arrived stands last in its own place, marked as the last thing that happened."""
+        now = self.now()
+        world = [(what, self._ago(now - at)) for at, what in self.__dict__.get("world", [])[:-1 if channel == "outside" else None] if at >= held.at][-4:]
+        did = [(self.ACTED.get(action, "did"), " ".join(str(what).split())[:200], self._ago(now - at)) for at, action, what in held.did[-4:]
+               if str(what).strip() and str(what) != held.text]
+        return {"gap": True, "since": self._ago(now - held.at), "felt": getattr(held, "felt", ""), "world": world, "did": did,
+                "now": came, "own": channel == "inside", "with": bool(self.company()) if self.company is not None else False, "feels": self._felt()}
+
+    def _closer(self, held, p):
+        """gap: what the being wanted is not there yet and it is closer than it was. The want pulls less: half of the time
+        since the being last did something for it is taken off, as its own act eases stillness and does not reset it. And it
+        reaches the being as an event with a pleasant signal, half as strong as the coming of the want would be."""
+        now = self.now()
+        held.acted = now - 0.5 * (now - held.acted)
+        self.__dict__.setdefault("caught", []).append({
+            "kind": "closer", "what": held.text, "n": 0, "pleasant": True, "strength": 0.5 * held.weight, "at": now, "given": False,
+            "event": f"You wanted: {held.text} It is closer than it was."})
+
+    def _state(self, channel):
+        """state (Eliza, 26.12.2026): a being tells whether what it wanted is there as an agent tells whether its task is
+        done: not by the fact that it has just done one more thing for it. A thought of its own is something it did for the
+        want, not the coming of it. After its own thought a want is set against how things are now: what last reached the
+        being from outside (`stateout`), what it feels now (`statefelt`), or both. None: what came is judged as it comes."""
+        if channel != "inside" or not (on("stateout") or on("statefelt")):
+            return None
+        state = {}
+        if on("stateout"):
+            reached = self.__dict__.get("reached")
+            state["reached"] = None if reached is None else (reached[1], self._ago(self.now() - reached[0]))
+        if on("statefelt") and self.feelsNow is not None:
+            feeling, valence = self.feelsNow()
+            state["feels"] = (feeling, "pleasant" if valence > 0.2 else "unpleasant" if valence < -0.2 else "neither pleasant nor unpleasant")
+        return state
 
     def bodyAgainst(self, held):
         """against (Eliza, 18.12.2026): what has just reached the being goes against what it wanted. To the body this is
@@ -376,7 +451,7 @@ class intentions:
                                                    f"\"{' '.join(str(held.what).split())[:200]}\" {self._ago(now - held.acted)} ago. It has not come."))
         if on("caught") or on("vessel") or on("novel"):
             alive = [c for c in self.__dict__.get("caught", []) if (not c["given"] or now - c["at"] <= self.frustrationSeconds)
-                     and on({"fulfilled": "vessel", "novel": "novel"}.get(c["kind"], "caught"))]
+                     and on({"fulfilled": "vessel", "novel": "novel", "closer": "gap"}.get(c["kind"], "caught"))]
             for c in alive[-2:]:
                 raw = c["strength"] if "strength" in c else 1.0 - self.habituationStep ** c["n"]   # what is left of the pull is h^n; the rest is how unpleasant it is
                 events.append((("caught", c["at"]), self.temperament.bentIntensity(raw) if self.temperament is not None else raw, c["event"], bool(c.get("pleasant"))))

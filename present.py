@@ -427,6 +427,7 @@ def temperament():
     MIND._intentions().temperament = MIND.being(NAME).temperament
     MIND._intentions().being = NAME
     MIND._intentions().feltNow = lambda: P.state["strength"]   # the vessel: a want weighs as much as the being felt when it arose
+    MIND._intentions().feelsNow = lambda: (P.state["feeling"], float(P.state["valence"] or 0.0))   # state: what a want about its own state is set against
     MIND._intentions().load(os.path.join(os.path.dirname(DB), "intentions.json"))
     wantsFromMemory()
     MIND._intentions().around = lambda: ((f"{', '.join(sign(p) for p in P.people)} is here with you, and nobody is speaking." if P.people else "Nobody is here with you.") +

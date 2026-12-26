@@ -262,11 +262,43 @@ class decision:
         self._record("decisionFor", system, user, json.dumps({"for": best, "spread": {k: round(v, 3) for k, v in spread.items()}}, ensure_ascii=False))
         return None if best == "new" else (int(best) - 1, spread[best])
 
-    def fulfilled(self, being, want, came, did="", sign=""):
+    def fulfilled(self, being, want, came, did="", sign="", state=None):
         """How likely it is that what reached the being is what it wanted (one token).
         sign: the judgement also gets what the being did and its own sign of the coming, and has three outcomes;
-        how likely the opposite is stays in self.against."""
-        self.against = None
+        how likely the opposite is stays in self.against.
+        state: the judgement is asked whether what was wanted is there now, and gets how things are now in place of
+        what came: what last reached the being from outside, what it feels now, or both."""
+        self.against, self.closer = None, None
+        if on("sign") and sign and state is not None and state.get("gap"):
+            # gap: one layout for every want and everything that arrives; where each thing comes from is kept apart
+            fill = lambda name, **values: self.template.fill(name, **values).rstrip("\n")
+            world = [fill("gapCame", AGO=ago, CAME=" ".join(str(what).split())[:300]) for what, ago in state["world"]]
+            done = [fill("gapDid", AGO=ago, ACTED=acted, WHAT=what) for acted, what, ago in state["did"]]
+            (done if state["own"] else world).append(fill("gapNow", CAME=" ".join(str(state["now"]).split())[:500]))
+            three = on("gapthree")   # gapthree: no word for "closer"; how near it is, is the probability of "fulfilled" itself
+            system = fill("judgeSystemGapThree" if three else "judgeSystemGap", BEING=being)
+            user = fill("judgeUserGap", WANT=want, SIGN=sign, SINCE=state["since"], FELT=state["felt"] or fill("gapUnknown"),
+                        WORLD="\n".join(world or [fill("gapNothing")]), DID="\n".join(done or [fill("gapNothing")]),
+                        WITH=fill("gapWith" if state["with"] else "gapAlone"), FEELS=state["feels"] or fill("gapUnknown"))
+            spread = self._spread(system, user, ["fulfilled", "opposite", "neither"] if three else ["fulfilled", "closer", "unchanged", "opposite"],
+                                  self.outcomePrefill, base=self.outcomePrefill)
+            self._record("decisionGap", system, user, json.dumps({o: round(p, 3) for o, p in spread.items()}, ensure_ascii=False))
+            self.against, self.closer = spread.get("opposite", 0.0), spread.get("closer", 0.0)
+            return spread.get("fulfilled", 0.0)
+        if on("sign") and sign and state is not None:
+            now = []
+            if "reached" in state:
+                reached = state["reached"]
+                now.append(self.template.fill("nowNothingReached").rstrip("\n") if not reached else
+                           self.template.fill("nowReached", CAME=" ".join(str(reached[0]).split())[:500], AGO=reached[1]).rstrip("\n"))
+            if state.get("feels"):
+                now.append(self.template.fill("nowFeels", FEELING=" ".join(str(state["feels"][0]).split())[:200], HOW=state["feels"][1]).rstrip("\n"))
+            system = self.template.fill("judgeSystemState", BEING=being).rstrip("\n")
+            user = self.template.fill("judgeUserState", WANT=want, SIGN=sign, DID=did, NOW="\n".join(now)).rstrip("\n")
+            spread = self._spread(system, user, ["fulfilled", "opposite", "neither"], self.outcomePrefill, base=self.outcomePrefill)
+            self._record("decisionState", system, user, json.dumps({o: round(p, 3) for o, p in spread.items()}, ensure_ascii=False))
+            self.against = spread.get("opposite", 0.0)
+            return spread.get("fulfilled", 0.0)
         if on("sign") and sign:
             system = self.template.fill("judgeSystemSign", BEING=being).rstrip("\n")
             user = self.template.fill("judgeUserSign", DID=did, WANT=want, SIGN=sign, CAME=" ".join(str(came).split())[:500]).rstrip("\n")
@@ -293,17 +325,24 @@ class decision:
         if p < self.wantAt:
             self._record("decisionWant", system, user, json.dumps({"p": round(p, 3), "want": ""}, ensure_ascii=False))
             return None
-        system2 = self.template.fill("wantWriteSystem", BEING=being).rstrip("\n")
-        user2 = self.template.fill("wantWriteUser", TEXT=text).rstrip("\n")
-        raw = self._content(self.processor._post("/chat/completions", self._body(system2, user2, self.intentPrefill, self.temperature, 200)))
+        want, sign = self.wantWritten(being, text, p)
+        return (want, sign, p) if want else None
+
+    def wantWritten(self, being, text, p=None):
+        """wants: the being writes what it wants in something it carries and how it will know that it has come: (want, sign).
+        Every want the harness holds passes here once: what the being was given to want, and what its own thought made it want."""
+        text = " ".join(str(text).split())[:600]
+        system = self.template.fill("wantWriteSystem", BEING=being).rstrip("\n")
+        user = self.template.fill("wantWriteUser", TEXT=text).rstrip("\n")
+        raw = self._content(self.processor._post("/chat/completions", self._body(system, user, self.intentPrefill, self.temperature, 200)))
         whole = raw if raw.lstrip().startswith("{") else self.intentPrefill + raw
         try:
             got = json.loads(whole[:whole.rindex("}") + 1])
             want, sign = " ".join(str(got.get("intention", "")).split())[:300], " ".join(str(got.get("sign", "")).split())[:300]
         except ValueError:
             want, sign = raw.replace(self.intentPrefill, "").split('"')[0].strip(), ""
-        self._record("decisionWant", system2, user2, json.dumps({"p": round(p, 3), "want": want, "sign": sign}, ensure_ascii=False))
-        return (want, sign, p) if want else None
+        self._record("decisionWant", system, user, json.dumps({**({} if p is None else {"p": round(p, 3)}), "want": want, "sign": sign}, ensure_ascii=False))
+        return want, sign
 
     def note(self, why, what=""):
         """Something the harness held back, told so that it can be seen."""
